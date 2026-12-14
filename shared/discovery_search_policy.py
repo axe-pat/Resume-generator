@@ -2,6 +2,7 @@
 
 from shared.job_eligibility import classify_start_timing
 from datetime import date
+import re
 
 FULL_TIME_SEARCHES = (
     "Product Manager Graduate 2027", "Associate Product Manager 2027",
@@ -51,6 +52,10 @@ def internship_title_rejection(title: str) -> str:
     only in that JD must never become a title-based rejection.
     """
     timing = classify_start_timing(title, "")
+    if timing == "other_2027_internship" and not re.search(
+        r"\b(?:june|july|august|september|october|november|december|summer|fall|autumn)\b", title, re.I
+    ):
+        return ""  # A year alone does not establish the internship season.
     if timing in {
         "summer_2027_internship",
         "summer_internship_unspecified_year",

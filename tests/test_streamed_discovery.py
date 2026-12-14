@@ -16,6 +16,29 @@ def test_failed_search_does_not_starve_other_lanes(tmp_path,monkeypatch):
     assert len(calls)==3
     assert set(result['queries'])=={'Graduate 2027','Spring 2027','MBA 2027'}
 
+def test_daily_overlap_passes_two_day_filter_without_weekly_mode(tmp_path,monkeypatch):
+    calls=[]
+    monkeypatch.setattr(stream,'stage',lambda command,*args: calls.append(command) or (124,None))
+    result=stream.run(['Graduate 2027'],tmp_path,5,25,window='24h',lookback_hours=48)
+    assert calls[0][calls[0].index('--time')+1]=='r172800'
+    assert result['window']=='24h' and result['lookback_hours']==48
+
+def test_admission_cap_does_not_skip_remaining_searches(tmp_path,monkeypatch):
+    captured=[]
+    def fake_stage(command,marker,prefix,deadline):
+        if marker=='Raw artifact: ':
+            captured.append(command[command.index('--search')+1])
+        cards=[dict(title='Product Manager Graduate 2027',company='Example',url=f'https://www.linkedin.com/jobs/view/{len(captured)}{i}/',jd_text='Complete saved description')for i in range(3)]
+        artifact=prefix.with_suffix('.json');artifact.write_text(json.dumps({'cards':cards}))
+        return 0,artifact
+    monkeypatch.setattr(stream,'stage',fake_stage)
+    monkeypatch.setattr(stream,'recovered_checkpoint',lambda p:p)
+    monkeypatch.setattr(stream,'usable_jd',lambda c:bool(c.get('jd_text')))
+    result=stream.run(['Graduate 2027','Spring 2027','MBA 2027'],tmp_path,5,2,window='24h')
+    assert captured==['Graduate 2027','Spring 2027','MBA 2027']
+    assert result['searches_processed']==3 and result['admitted']==2
+    assert result['status']=='finished_with_gaps'
+
 def test_interrupted_batch_resumes_jds_without_recollecting(tmp_path,monkeypatch):
     raw=tmp_path/'raw.json';selected=tmp_path/'selected.json';partial=tmp_path/'partial.json';full=tmp_path/'full.json'
     cards=[{'title':'Product Manager 2027','company':'Example','url':f'https://www.linkedin.com/jobs/view/{i}/','jd_text':''}for i in [1,2]]
@@ -73,3 +96,47 @@ def test_credit_failure_stops_retrying_same_job():
     out=scorer.score_batch(jobs,client=SimpleNamespace(messages=SimpleNamespace(create=fail)),verbose=False)
     assert len(calls)<=2
     assert len(out)==8 and all(r['decision']=='Error'for r in out)
+
+
+def test_hydration_gets_fresh_budget_after_slow_search(tmp_path, monkeypatch):
+    clock=[100.0]
+    monkeypatch.setattr(stream.time, 'time', lambda: clock[0])
+    cards=[{'title':'Product Manager 2027','company':'Example','url':'https://www.linkedin.com/jobs/view/123/','jd_text':''}]
+    raw=tmp_path/'raw.json'; raw.write_text(json.dumps({'cards':cards}))
+    deadlines={}
+    def stage(command, marker, directory, deadline):
+        deadlines[marker]=deadline
+        if marker=='Raw artifact: ':
+            clock[0]+=65
+        if marker=='Hydrated raw artifact: ':
+            return 124, raw
+        return 0, raw
+    monkeypatch.setattr(stream,'stage',stage)
+    monkeypatch.setattr(stream,'recovered_checkpoint',lambda p:p)
+    stream.run(['Graduate 2027','Spring 2027','MBA 2027'],tmp_path/'run',5,1,window='24h')
+    assert deadlines['Hydrated raw artifact: ']>165
+
+
+def test_public_hydration_avoids_browser_when_all_jds_available(tmp_path, monkeypatch):
+    from discovery.auto import linkedin_live as live
+    from discovery.auto import public_job_description as public
+    source=tmp_path/'cards.json'
+    source.write_text(json.dumps({'cards':[{'title':'Product Manager 2027','company':'Example','url':'https://www.linkedin.com/jobs/view/123/','jd_text':''}]}))
+    jd=('Responsibilities: Own product roadmap and delivery. Qualifications: MBA graduate in 2027. ')*50
+    monkeypatch.setattr(public,'fetch_cached_public_listing',lambda *a,**k:{'retrieval_status':'retrieved','jd_text':jd})
+    checkpoint_dir=tmp_path/'fresh-logs'
+    monkeypatch.setattr(live,'LOGS_DIR',checkpoint_dir)
+    monkeypatch.setattr(live,'sync_playwright',lambda: (_ for _ in ()).throw(AssertionError('Browser should not open')))
+    result=live.hydrate_from_raw_artifacts([str(source)],9222,True,1)
+    saved=json.loads(result.read_text())
+    assert saved['cards'][0]['jd_text']==jd
+    assert saved['jd_repair_summary']['repaired']==1
+
+
+def test_fast_hydration_artifacts_cannot_overwrite_each_other(tmp_path, monkeypatch):
+    from discovery.auto import linkedin_live as live
+    monkeypatch.setattr(live,'LOGS_DIR',tmp_path)
+    a=live._write_run_artifact('hydrated',{'cards':['first']})
+    b=live._write_run_artifact('hydrated',{'cards':['second']})
+    assert a!=b
+    assert json.loads(a.read_text())['cards']==['first']

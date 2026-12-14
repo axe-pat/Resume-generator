@@ -13,7 +13,9 @@ def collect_inputs(directory):
     if log.exists():
         paths=re.findall(r'^Wrote JobSpy raw artifact: (.+)$',log.read_text(),re.M)
         if paths and Path(paths[-1]).is_file():inputs.append(Path(paths[-1]))
-    return inputs
+    # Per-query checkpoints survive a killed collector before its final artifact.
+    inputs.extend(sorted((directory/"jobspy-checkpoints").glob("query_*.json")))
+    return list(dict.fromkeys(inputs))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

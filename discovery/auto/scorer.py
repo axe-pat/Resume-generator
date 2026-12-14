@@ -55,6 +55,7 @@ from shared.job_eligibility import (  # noqa: E402
     classify_role_surface,
     evaluate_discovery_timing,
     evaluate_lane_c,
+    lane_c_clarification_reason,
     normalize_discovery_lane,
     pre_filter_candidate_education,
     pre_filter_discovery_scope,
@@ -342,6 +343,15 @@ def score_job(job: dict, client: anthropic.Anthropic | None,
             jd_text,
             _job_text(job, "pay_text") or _job_text(job, "pay"),
         )
+        if hourly_low is None:
+            job.update(_unsure_result('Lane C pay review — compensation is not stated; confirm that the role is paid'))
+            job['status'] = 'review'
+            return job
+        clarification = lane_c_clarification_reason(jd_text) if eligible else ''
+        if clarification:
+            job.update(_unsure_result(clarification))
+            job['status'] = 'review'
+            return job
         result = _lane_c_result(eligible, reason, hourly_low, hourly_high)
         job.update(result)
         job["status"] = "review" if eligible else "skipped"

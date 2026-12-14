@@ -19,7 +19,7 @@ import hashlib
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,8 +37,11 @@ if str(ROOT) not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+# The repository tracker must win over the unrelated discovery/auto/jobs.py module.
+sys.path.insert(0, str(ROOT))
 import jobs  # noqa: E402
 from scorer import DEFAULT_MODEL, score_batch  # noqa: E402
+from shared.discovery_browser_tabs import new_page_async
 from shared.discovery_sources import min_apply_queue_score_for_row  # noqa: E402
 from shared.job_eligibility import (  # noqa: E402
     LANE_A,
@@ -54,16 +57,14 @@ HANDSHAKE_RUN_ARTIFACT_SCHEMA = "resume_generator.handshake_import_run"
 HANDSHAKE_RUN_ARTIFACT_VERSION = 1
 DEFAULT_CSV = Path("/Users/akshat/Downloads/-JobTitle-Company-Industry-Pay-Deadline-Status-URL.csv")
 DEFAULT_SEARCH_URL = (
-    "https://app.joinhandshake.com/job-search/11111986?"
-    "pay%5BsalaryType%5D=1&degreeLevels=2&degreeLevels=11&majors=226553&"
-    "workAuthorization=openToUSVisaSponsorship&workAuthorization=openToOptionalPracticalTraining&"
-    "workAuthorization=openToCurricularPracticalTraining&workAuthorization=workAuthNotSpecified&"
-    "jobType=3&sort=posted_date_desc&per_page=25&page=1"
+    "https://app.joinhandshake.com/job-search?jobType=3&sort=posted_date_desc&per_page=25&page=1"
 )
 HANDSHAKE_QUERY_PACKS = {
     "B": ("Associate Product Manager 2027", "Business Operations New Grad 2027", "MBA Program 2027"),
     "A": (
-        "product manager intern Spring 2027",
+        "product intern",
+        "business operations intern",
+        "strategy intern",
     ),
     "C": (
         "on-campus",
@@ -127,8 +128,13 @@ def _handshake_title_prefilter_reason(job: CsvJob, lane: str = LANE_A) -> str:
     for label, pattern in HANDSHAKE_TITLE_PREFILTERS:
         if pattern.search(text):
             return label
-    if classify_start_timing(job.role_title, "") != "spring_2027_internship":
-        return "lane_a_not_explicit_spring_2027"
+    timing = classify_start_timing(job.role_title, "")
+    if timing in {"summer_2027_internship", "summer_internship_unspecified_year"}:
+        return "lane_a_wrong_season"
+    if not re.search(r"\b(intern(?:ship)?|co[- ]?op)\b", job.role_title, re.I):
+        return "lane_a_not_internship"
+    if not re.search(r"\b(product|strategy|strategic|operations|solutions|analytics|business)\b", job.role_title, re.I):
+        return "lane_a_title_mismatch"
     return ""
 
 
@@ -221,12 +227,28 @@ def _parse_card_metadata(text: str, anchor_text: str = "") -> tuple[str, str]:
     return "", ""
 
 
+def _search_urls(search_url: str, query_terms: tuple[str, ...], max_pages: int) -> list[str]:
+    """Use Handshake's observed native query parameter; do not infer dates from titles."""
+    parts = urlsplit(search_url)
+    params = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"query", "page"}]
+    terms = query_terms or (dict(parse_qsl(parts.query)).get("query", ""),)
+    return [urlunsplit((parts.scheme, parts.netloc, parts.path,
+                       urlencode(params + ([("query", term)] if term else []) + [("page", str(page))]), parts.fragment))
+            for page in range(1, max_pages + 1) for term in terms]
+
+
+def _duplicate_count(skipped: list[dict]) -> int:
+    return sum(row.get("reason") in {"duplicate_url", "previously_seen_handshake", "duplicate_company_title", "duplicate_in_csv"} for row in skipped)
+
+
 async def _discover_search_with_cdp(
     search_url: str,
     cdp_url: str,
     delay_ms: int,
     max_pages: int,
     max_results: int,
+    query_terms: tuple[str, ...] = (),
+    checkpoint_path: Path | None = None,
 ) -> list[CsvJob]:
     try:
         from playwright.async_api import async_playwright
@@ -237,7 +259,7 @@ async def _discover_search_with_cdp(
     seen: set[str] = set()
     async with async_playwright() as p:
         try:
-            browser = await p.chromium.connect_over_cdp(cdp_url)
+            browser = await p.chromium.connect_over_cdp(cdp_url, timeout=20000)
         except Exception as exc:
             raise SystemExit(
                 f"Could not attach to Chrome at {cdp_url}. "
@@ -245,78 +267,95 @@ async def _discover_search_with_cdp(
             ) from exc
 
         context = browser.contexts[0] if browser.contexts else await browser.new_context()
-        page = await context.new_page()
+        page = await new_page_async(context, cdp_url)
+        try:
 
-        for page_number in range(1, max_pages + 1):
-            page_url = _search_url_for_page(search_url, page_number)
-            print(f"Discovering Handshake search page {page_number}: {page_url}")
-            await page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
-            await page.wait_for_timeout(delay_ms)
-            try:
-                await page.wait_for_load_state("networkidle", timeout=10000)
-            except Exception:
-                pass
+            search_urls = _search_urls(search_url, query_terms, max_pages)
+            per_search_cap = max(1, max_results // len(search_urls)) if max_results else 0
+            for page_number, page_url in enumerate(search_urls, 1):
+                print(f"Discovering Handshake search page {page_number}: {page_url}")
+                await page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
+                await page.wait_for_timeout(delay_ms)
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=10000)
+                except Exception:
+                    pass
 
-            body_text = await page.locator("body").inner_text(timeout=10000)
-            blocker = _looks_like_blocker(body_text, "")
-            if blocker:
-                if discovered:
-                    print(
-                        f"Handshake search page {page_number} could not be read ({blocker}); "
-                        f"keeping {len(discovered)} result(s) from completed page(s)."
-                    )
-                    break
-                raise SystemExit(f"Handshake search page could not be read: {blocker}")
+                body_text = await page.locator("body").inner_text(timeout=10000)
+                blocker = _looks_like_blocker(body_text, "")
+                if blocker:
+                    if discovered:
+                        print(
+                            f"Handshake search page {page_number} could not be read ({blocker}); "
+                            f"keeping {len(discovered)} result(s) from completed page(s)."
+                        )
+                        break
+                    raise SystemExit(f"Handshake search page could not be read: {blocker}")
 
-            cards = await page.evaluate(
-                """
-                () => Array.from(document.querySelectorAll('a[href*="/job-search/"]')).map((anchor) => {
-                  let node = anchor;
-                  for (let depth = 0; depth < 5 && node.parentElement; depth += 1) {
-                    node = node.parentElement;
-                    const text = (node.innerText || '').trim();
-                    if (text.split('\\n').filter(Boolean).length >= 3) break;
-                  }
-                  return {
-                    href: anchor.href,
-                    anchorText: (anchor.innerText || '').trim(),
-                    text: (node.innerText || anchor.innerText || '').trim(),
-                  };
-                })
-                """
-            )
-
-            page_new = 0
-            for card in cards:
-                raw_url = urljoin("https://app.joinhandshake.com", str(card.get("href") or ""))
-                url_key = _canonical_handshake_url(raw_url)
-                if not raw_url or not url_key or url_key in seen:
-                    continue
-                seen.add(url_key)
-                company, title = _parse_card_metadata(str(card.get("text") or ""), str(card.get("anchorText") or ""))
-                discovered.append(
-                    CsvJob(
-                        row_number=f"search-p{page_number}-{len(discovered) + 1}",
-                        company=company,
-                        role_title=title,
-                        industry="",
-                        pay="",
-                        deadline="",
-                        urgency="",
-                        url=raw_url,
-                        origin="search",
-                    )
+                cards = await page.evaluate(
+                    """
+                    () => Array.from(document.querySelectorAll('[data-hook^="job-hide-button-"]')).map((button) => {
+                      const id = button.getAttribute('data-hook').replace('job-hide-button-', '');
+                      let node = button;
+                      for (let depth = 0; depth < 10 && node.parentElement; depth += 1) {
+                        node = node.parentElement;
+                        if ((node.innerText || '').split('\\n').filter(Boolean).length >= 3) break;
+                      }
+                      return {href: 'https://app.joinhandshake.com/job-search/' + id,
+                              anchorText: button.getAttribute('aria-label').replace(/^Hide /, ''),
+                              text: node.innerText || ''};
+                    }).concat(Array.from(document.querySelectorAll('a[href*="/job-search/"]')).map((anchor) => {
+                      let node = anchor;
+                      for (let depth = 0; depth < 5 && node.parentElement; depth += 1) {
+                        node = node.parentElement;
+                        const text = (node.innerText || '').trim();
+                        if (text.split('\\n').filter(Boolean).length >= 3) break;
+                      }
+                      return {
+                        href: anchor.href,
+                        anchorText: (anchor.innerText || '').trim(),
+                        text: (node.innerText || anchor.innerText || '').trim(),
+                      };
+                    }))
+                    """
                 )
-                page_new += 1
+
+                page_new = 0
+                for card in cards:
+                    raw_url = urljoin("https://app.joinhandshake.com", str(card.get("href") or ""))
+                    url_key = _canonical_handshake_url(raw_url)
+                    if not raw_url or not url_key or url_key in seen:
+                        continue
+                    seen.add(url_key)
+                    company, title = _parse_card_metadata(str(card.get("text") or ""), str(card.get("anchorText") or ""))
+                    discovered.append(
+                        CsvJob(
+                            row_number=f"search-p{page_number}-{len(discovered) + 1}",
+                            company=company,
+                            role_title=title,
+                            industry="",
+                            pay="",
+                            deadline="",
+                            urgency="",
+                            url=raw_url,
+                            origin="search",
+                        )
+                    )
+                    page_new += 1
+                    if per_search_cap and page_new >= per_search_cap:
+                        break
+
+                if checkpoint_path:
+                    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+                    temp = checkpoint_path.with_suffix(".tmp")
+                    temp.write_text(json.dumps({"jobs": [asdict(job) for job in discovered], "last_completed_search_url": page_url, "search_urls": search_urls}, indent=2))
+                    temp.replace(checkpoint_path)
+                print(f"  found {page_new} new job link(s) on page {page_number}")
                 if max_results and len(discovered) >= max_results:
                     break
 
-            print(f"  found {page_new} new job link(s) on page {page_number}")
-            if max_results and len(discovered) >= max_results:
-                break
-
-        await page.close()
-        await browser.close()
+        finally:
+            await page.close()
 
     return discovered
 
@@ -488,6 +527,11 @@ def _trim_jd_text(text: str, company: str, title: str) -> str:
                 break
 
     trimmed = text[start:]
+    # Handshake keeps term dates/hours outside the description. Preserve the
+    # selected detail's summary, without bringing in other search-card dates.
+    glance_idx = text.rfind("At a glance", 0, detail_idx) if detail_idx >= 0 else -1
+    if 0 <= glance_idx < start:
+        trimmed = text[glance_idx:detail_idx] + "\n" + trimmed
     end_markers = (
         "\nWhat they're looking for",
         "\nWhat your school says",
@@ -557,16 +601,28 @@ def _parse_detail_metadata(text: str, fallback_company: str = "", fallback_title
     return company or safe_fallback_company, title or safe_fallback_title
 
 
-async def _fetch_with_cdp(candidates: list[CsvJob], cdp_url: str, delay_ms: int) -> list[dict[str, Any]]:
+async def _fetch_with_cdp(candidates: list[CsvJob], cdp_url: str, delay_ms: int, checkpoint_path: Path | None = None) -> list[dict[str, Any]]:
     try:
         from playwright.async_api import async_playwright
     except ImportError as exc:
         raise SystemExit("Playwright is not installed in this venv.") from exc
 
+    recovered = {}
+    if checkpoint_path and checkpoint_path.exists():
+        try:
+            recovered = {_canonical_handshake_url(row.get('url', '')): row
+                for row in json.loads(checkpoint_path.read_text()).get('jobs', [])
+                if row.get('ok') and row.get('jd_text', '').strip()}
+        except (OSError, ValueError):
+            pass
+    if candidates and all(_canonical_handshake_url(job.url) in recovered for job in candidates):
+        print(f"Reused {len(candidates)} saved Handshake descriptions; no browser fetch needed.")
+        return [recovered[_canonical_handshake_url(job.url)] for job in candidates]
+
     fetched: list[dict[str, Any]] = []
     async with async_playwright() as p:
         try:
-            browser = await p.chromium.connect_over_cdp(cdp_url)
+            browser = await p.chromium.connect_over_cdp(cdp_url, timeout=20000)
         except Exception as exc:
             raise SystemExit(
                 f"Could not attach to Chrome at {cdp_url}. "
@@ -574,50 +630,61 @@ async def _fetch_with_cdp(candidates: list[CsvJob], cdp_url: str, delay_ms: int)
             ) from exc
 
         context = browser.contexts[0] if browser.contexts else await browser.new_context()
-        page = await context.new_page()
+        page = await new_page_async(context, cdp_url)
+        try:
 
-        for idx, job in enumerate(candidates, start=1):
-            result: dict[str, Any] = {
-                "company": job.company,
-                "role_title": job.role_title,
-                "url": job.url,
-                "ok": False,
-                "jd_text": "",
-                "error": "",
-            }
-            try:
-                print(f"Fetching [{idx}/{len(candidates)}]: {job.company} | {job.role_title}")
-                await page.goto(job.url, wait_until="domcontentloaded", timeout=45000)
-                await page.wait_for_timeout(delay_ms)
+            for idx, job in enumerate(candidates, start=1):
+                cached = recovered.get(_canonical_handshake_url(job.url))
+                if cached:
+                    fetched.append(cached)
+                    print(f"Reusing [{idx}/{len(candidates)}]: {job.company} | {job.role_title}")
+                    continue
+                result: dict[str, Any] = {
+                    "company": job.company,
+                    "role_title": job.role_title,
+                    "url": job.url,
+                    "ok": False,
+                    "jd_text": "",
+                    "error": "",
+                }
                 try:
-                    await page.wait_for_load_state("networkidle", timeout=10000)
-                except Exception:
-                    pass
-                await _expand_handshake_page(page)
+                    print(f"Fetching [{idx}/{len(candidates)}]: {job.company} | {job.role_title}")
+                    await page.goto(job.url, wait_until="domcontentloaded", timeout=45000)
+                    await page.wait_for_timeout(delay_ms)
+                    try:
+                        await page.wait_for_load_state("networkidle", timeout=10000)
+                    except Exception:
+                        pass
+                    await _expand_handshake_page(page)
 
-                page_title = await page.title()
-                body_text = await page.locator("body").inner_text(timeout=10000)
-                parsed_company, parsed_title = _parse_detail_metadata(body_text, job.company, job.role_title)
-                result["company"] = parsed_company or job.company
-                result["role_title"] = parsed_title or job.role_title
-                result["apply_flow"] = _detect_apply_flow(body_text)
-                blocker = _looks_like_blocker(body_text, parsed_title or job.role_title)
-                if blocker:
-                    result["error"] = f"{blocker}; page_title={page_title!r}"
-                else:
-                    result["ok"] = True
-                    result["jd_text"] = _trim_jd_text(
-                        body_text,
-                        parsed_company or job.company,
-                        parsed_title or job.role_title,
-                    )
-                    result["page_title"] = page_title
-            except Exception as exc:
-                result["error"] = str(exc)
-            fetched.append(result)
+                    page_title = await page.title()
+                    body_text = await page.locator("body").inner_text(timeout=10000)
+                    parsed_company, parsed_title = _parse_detail_metadata(body_text, job.company, job.role_title)
+                    result["company"] = parsed_company or job.company
+                    result["role_title"] = parsed_title or job.role_title
+                    result["apply_flow"] = _detect_apply_flow(body_text)
+                    blocker = _looks_like_blocker(body_text, parsed_title or job.role_title)
+                    if blocker:
+                        result["error"] = f"{blocker}; page_title={page_title!r}"
+                    else:
+                        result["ok"] = True
+                        result["jd_text"] = _trim_jd_text(
+                            body_text,
+                            parsed_company or job.company,
+                            parsed_title or job.role_title,
+                        )
+                        result["page_title"] = page_title
+                except Exception as exc:
+                    result["error"] = str(exc)
+                fetched.append(result)
+                if checkpoint_path:
+                    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+                    temp = checkpoint_path.with_suffix(".tmp")
+                    temp.write_text(json.dumps({"jobs": fetched}, indent=2))
+                    temp.replace(checkpoint_path)
 
-        await page.close()
-        await browser.close()
+        finally:
+            await page.close()
 
     return fetched
 
@@ -710,12 +777,14 @@ def _handshake_run_payload(
         "search_url": args.search_url or "",
         "source": SOURCE_TAG,
         "lane": lane,
-        "query_terms": list(HANDSHAKE_QUERY_PACKS[lane]),
+        "query_terms": list(getattr(args, "query_terms", ()) or ()),
+        "executed_search_urls": _search_urls(args.search_url, tuple(getattr(args, "query_terms", ()) or ()), args.max_pages) if args.search_url else [],
         "write": bool(args.write),
         "counts": {
             "input_rows": input_count,
             "deduped_candidates": len(candidates),
-            "skipped_duplicates": len(skipped),
+            "skipped_duplicates": _duplicate_count(skipped),
+            "skipped_total": len(skipped),
             "historical_seen_urls": historical_seen_count,
             "title_prefilter_skipped": sum(
                 1
@@ -796,6 +865,8 @@ def run(args: argparse.Namespace) -> int:
                 args.delay_ms,
                 args.max_pages,
                 args.max_search_results,
+                query_terms=tuple(getattr(args, "query_terms", ()) or ()),
+                checkpoint_path=(Path(args.run_artifact).with_suffix(".cards.json") if getattr(args, "run_artifact", None) else LOGS_DIR / "handshake_latest_cards.json"),
             )
         )
     else:
@@ -862,7 +933,8 @@ def run(args: argparse.Namespace) -> int:
     source_label = "Handshake search links" if args.search_url else "CSV rows"
     print(f"{source_label}: {len(csv_jobs)}")
     print(f"New candidates after dedupe: {len(candidates)}")
-    print(f"Skipped duplicates: {len(skipped)}")
+    print(f"Skipped duplicates: {_duplicate_count(skipped)}")
+    print(f"Skipped by title filter: {sum(str(x.get('reason', '')).startswith('title_prefilter:') for x in skipped)}")
     if not candidates:
         log_payload = _handshake_run_payload(
             args=args,
@@ -898,7 +970,7 @@ def run(args: argparse.Namespace) -> int:
     else:
         import asyncio
 
-        fetched = asyncio.run(_fetch_with_cdp(candidates, args.cdp_url, args.delay_ms))
+        fetched = asyncio.run(_fetch_with_cdp(candidates, args.cdp_url, args.delay_ms, checkpoint_path=Path(args.run_artifact).with_suffix(".jds.json") if getattr(args, "run_artifact", None) else LOGS_DIR / "handshake_latest_jds.json"))
 
     fetched_by_url = {str(item.get("url") or ""): item for item in fetched}
     fetch_ok = [item for item in candidates if fetched_by_url.get(item.url, {}).get("ok")]
@@ -1030,6 +1102,7 @@ def main() -> int:
         action="store_true",
         help="Use the saved default Handshake source filter.",
     )
+    parser.add_argument("--query-term", action="append", dest="query_terms", default=None, help="Native Handshake keyword query; repeat for separate searches.")
     parser.add_argument("--max-pages", type=int, default=1, help="Search result pages to inspect for --search-url.")
     parser.add_argument("--max-search-results", type=int, default=25, help="Cap search links collected before dedupe.")
     parser.add_argument(
@@ -1074,6 +1147,8 @@ def main() -> int:
         parser.error("Graduate lane requires a full-time saved-search URL; the internship default cannot be reused.")
     if args.default_search and not args.search_url:
         args.search_url = DEFAULT_SEARCH_URL
+    if args.query_terms is None:
+        args.query_terms = HANDSHAKE_QUERY_PACKS[args.lane] if args.default_search and args.lane == LANE_A else ()
     return run(args)
 
 

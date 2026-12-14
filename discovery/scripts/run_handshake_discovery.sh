@@ -8,7 +8,10 @@ cd "$ROOT_DIR"
 
 PYTHON_BIN="${PYTHON_BIN:-venv/bin/python}"
 HANDSHAKE_SEARCH_URL="${HANDSHAKE_SEARCH_URL:-}"
-HANDSHAKE_LANE="${HANDSHAKE_LANE:-A}"
+HANDSHAKE_LANE="${3:-${HANDSHAKE_LANE:-A}}"
+if [[ "$HANDSHAKE_LANE" == "C" && -z "$HANDSHAKE_SEARCH_URL" ]]; then
+  HANDSHAKE_SEARCH_URL="https://app.joinhandshake.com/job-search?jobType=6&sort=posted_date_desc&per_page=25&page=1"
+fi
 
 if [[ "$HANDSHAKE_LANE" != "A" && "$HANDSHAKE_LANE" != "B" && "$HANDSHAKE_LANE" != "C" ]]; then
   echo "HANDSHAKE_LANE must be A, B or C (got: ${HANDSHAKE_LANE})" >&2
@@ -23,18 +26,24 @@ fi
 case "$WINDOW" in
   24h|past-24h)
     MAX_PAGES="${HANDSHAKE_MAX_PAGES:-1}"
-    MAX_RESULTS="${HANDSHAKE_MAX_RESULTS:-10}"
+    MAX_RESULTS="${HANDSHAKE_MAX_RESULTS:-30}"
     STOP_AFTER_EXISTING="${HANDSHAKE_STOP_AFTER_EXISTING:-8}"
     ;;
   7d|week|weekly)
     MAX_PAGES="${HANDSHAKE_MAX_PAGES:-1}"
-    MAX_RESULTS="${HANDSHAKE_MAX_RESULTS:-20}"
+    MAX_RESULTS="${HANDSHAKE_MAX_RESULTS:-60}"
+    STOP_AFTER_EXISTING="${HANDSHAKE_STOP_AFTER_EXISTING:-8}"
+    ;;
+  48h|past-48h)
+    # Handshake has no reliable native 48-hour filter: widen newest-first intake.
+    MAX_PAGES="${HANDSHAKE_MAX_PAGES:-2}"
+    MAX_RESULTS="${HANDSHAKE_MAX_RESULTS:-60}"
     STOP_AFTER_EXISTING="${HANDSHAKE_STOP_AFTER_EXISTING:-8}"
     ;;
   *)
     cat >&2 <<'USAGE'
 Usage:
-  ./discovery/scripts/run_handshake_discovery.sh [24h|7d] [exact-run-artifact.json]
+  ./discovery/scripts/run_handshake_discovery.sh [24h|48h|7d] [exact-run-artifact.json]
 
 Environment overrides:
   HANDSHAKE_SEARCH_URL
@@ -55,7 +64,7 @@ if ! command -v "$PYTHON_BIN" >/dev/null 2>&1 && [[ ! -x "$PYTHON_BIN" ]]; then
   exit 1
 fi
 
-./discovery/scripts/ensure_chrome_9222.sh "https://app.joinhandshake.com/"
+DISCOVERY_BROWSER_CHECK_ONLY=1 ./discovery/scripts/ensure_chrome_9222.sh "https://app.joinhandshake.com/"
 
 CMD=(
   "$PYTHON_BIN"

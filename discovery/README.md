@@ -1,5 +1,79 @@
 # Discovery Layer
 
+December 10 result review: full-time degree-completion wording such as
+"complete your current degree by the Spring of 2027" now establishes the 2027
+cohort. It is not treated as an undated graduate role. The check requires degree
+completion, so a Spring project deadline or 2028 degree does not qualify.
+
+## Daily catch-up lookback — December 10
+
+`venv/bin/python discovery/scripts/run_bounded_discovery.py --window 24h --lookback-hours 48 --run-id <id>`
+runs the daily query pack and 30-minute controller budget with a two-day posting
+lookback for LinkedIn and JobSpy. Handshake has no reliable native 48-hour filter;
+its wrapper instead widens newest-first intake to two pages, with existing-record
+deduplication. This is not a claim of exact Handshake timestamp coverage.
+The optional lookback supports 24, 48 and 168 hours and is recorded in LinkedIn's
+stream state. A saved run cannot resume with a changed lookback.
+Pass repeatable `--exclude-artifact <jobs-or-cards.json>` options to exclude the
+previous run's reviewed records before LinkedIn description retrieval. Workbook
+deduplication stays enabled as well; no tracker statuses are rewritten by this
+exclusion packet.
+LinkedIn shares its unchanged JD admission ceiling across remaining queries so
+early searches cannot consume every slot. Reaching the JD ceiling no longer
+silently prevents remaining search-card collection; deferred JDs still make the
+run partial. Whole-run deadlines, Cursor-only scoring and tab cleanup remain in
+effect. This command performs discovery, not outreach or application submission.
+
+## JD-first internship and income-role rules — December 2
+
+Relevant internships with missing terms or a year alone receive description review.
+Explicit summer internships remain excluded from the Spring search. Master's program
+and offering-management titles are recognized. Daily admission limits still apply;
+any budget-deferred cards remain explicitly recorded.
+
+For income work, customer-facing, support, QA, library, food-service and desk duties
+are allowed. Missing compensation goes to review. Mandatory Work Study funding or
+commitments beyond the Spring window remain outside the primary list until resolved.
+Work Study being merely preferred or eligible does not exclude a role.
+
+## Income-role eligibility checks
+
+Income-role scoring holds postings with mandatory Work Study eligibility or an
+explicit required commitment beyond Spring 2027 for clarification before promotion.
+Optional Work Study language, missing dates, and commitments through Spring 2027
+remain eligible for the existing pay/shift checks. The local
+`discovery/scripts/finalize_run_eligibility.py --run-dir <run-dir> --wait` can
+reconcile a run started before these checks, after its tracker writer finishes.
+It calls no model or browser and writes `final-results.md` and `final-results.json`.
+
+## December 2 timeout recovery
+
+LinkedIn saved-card hydration now tries a posting-ID-checked public description
+first, caches successful retrievals for six hours, and uses signed-in Chrome for
+unresolved descriptions. Each completed description is checkpointed. JD retrieval
+has its own per-batch allowance after collection; daily LinkedIn receives 15
+minutes within the unchanged 30-minute whole-run limit. Artifact filenames include
+microseconds to prevent fast consecutive batches overwriting one another.
+Hydration creates its configured log/checkpoint directory before the first write,
+so a fresh checkout does not rely on a log directory left behind by an older run.
+
+Handshake checks the canonical browser identity and debugging endpoint without
+running LinkedIn navigation first; Handshake checks its own sign-in. JobSpy's
+query/whole-source limits are 90/270 seconds within its 285-second stage.
+Campus batches receive six minutes and resume already saved descriptions.
+Source timeouts still mean partial coverage and must be reported explicitly.
+
+## Discovery tab cleanup
+
+Discovery reuses a search tab and a detail tab within each LinkedIn batch and
+closes them at completion. Handshake closes its own tab even when navigation
+fails. Bounded runs record the exact CDP IDs of tabs they create; the supervisor
+closes any registered survivors after worker success, failure or deadline kills.
+Personal/pre-existing tabs and the signed-in browser itself are preserved.
+Ownership files remain available for retry if Chrome cannot be reached. This
+change applies to newly started bounded runs; older unmarked tabs are not
+closed based on their URL.
+
 ## Bounded local execution (November 13 implementation)
 
 Use `venv/bin/python discovery/scripts/run_bounded_discovery.py --window 7d --run-id <id>`.
@@ -205,6 +279,22 @@ artifact with raw cards, full details, deterministic survivors, rejects, and
 fetch failures.
 
 ### Startup apply pipeline
+
+Current cross-source work and known gaps are maintained in the root
+[TODO](../TODO.md) and [December 14 health record](../docs/discovery_health_2026-12-14.json).
+The next weekly pull must carry exact earlier-result/application exclusions,
+retain both 2027 full-time and LA/remote Spring coverage, and keep retrieval and
+source errors visible. The health pass does not implement the pending startup
+source repairs or activate a schedule.
+
+The [December 10 startup coverage audit](source_validation/20261210-startup-source-coverage.json)
+distinguishes active collectors from references in enrichment/planning code. YC LA
+and Built In LA ran in that day's bounded run, but Wellfound was not an active
+collector. Built In seeds were product-only, and the startup title gate rejected
+`Product Management Intern` while admitting `Product Manager Intern`. LA startup
+Spring/part-time coverage is now an explicit candidate targeting requirement in
+`profile/profile.md`; these collector gaps still require implementation and live
+validation. Do not describe the targeting update as a repaired startup search.
 
 Separate startup-focused lane for roles you can apply to now. Writes into the same
 `jobs.xlsx`, but uses startup-specific `source` tags and can surface `review` rows
@@ -1026,3 +1116,12 @@ provider/model so a provider switch cannot silently reuse another provider's sco
 `tests/test_discovery_scoring_provider.py` checks routing, no paid fallback,
 deadline handling and provider-specific review reuse. A live Cursor scoring run
 still requires working CLI authentication and has not yet been validated.
+
+The [December 10 12twenty browser audit](source_validation/20261210-12twenty-browser-review.json)
+records the signed-in manual supplement to run `20261210-123747-daily-48h`.
+It separates previously recommended/applied roles from new findings, records
+employer-specific eligibility evidence and the limits of broad-search pagination,
+and feeds only cleared applications or specific user questions into the
+[current run application list](source_validation/20261210-this-run-application-list.md).
+This manual supplement does not change the original automated run status or
+claim that unattended collection includes 12twenty.

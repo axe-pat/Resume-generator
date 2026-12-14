@@ -17,14 +17,15 @@
 # Examples
 # ─────────────────────────────────────────────────────────────────────────────
 
-TikTok*
+# TikTok reopened by the user on 2026-12-02; old application-cap hold has expired.
+# Rank current opportunities before using limited application slots.
 Nvidia
 IBM
 # Moved out of the active queue at the user's request on 2026-09-17. IBM rows
 # remain visible in manual review and can be restored by commenting this line.
 ByteDance
 
-# (TikTok is listed above; ByteDance blocks non-TikTok ByteDance postings.)
+# ByteDance remains a separate exclusion for non-TikTok postings.
 # tik*               # catches TikTok, Tiktok Inc, etc.
 # *staffing*         # skip all staffing/recruiting agencies
 # *consulting*       # skip consulting firms

@@ -9,6 +9,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_mba_degree_completion_sentence_establishes_2027_cohort() -> None:
+    from shared.job_eligibility import classify_start_timing
+    title = 'Manager Commercial Graduate Program Vaccines'
+    jd = ('Currently pursuing an MBA at an accredited college or university with '
+          'the expectation that you will complete your current degree by the Spring of 2027.')
+    assert classify_start_timing(title, jd) == 'new_grad_eligible'
+    assert classify_start_timing(title, jd.replace('2027', '2028')) != 'new_grad_eligible'
+    assert classify_start_timing(title, 'Complete a product launch by Spring of 2027.') != 'new_grad_eligible'
+
+
 def test_jobspy_query_packs_preserve_lane_a_and_add_all_lane_b_families() -> None:
     from discovery.auto import scraper
 
@@ -126,7 +136,7 @@ def test_start_timing_rejects_2027_internships_and_bare_years() -> None:
         "Product Manager Intern", "2027 internship program", "A"
     )
     assert rejected
-    assert "2027 internship" in reason
+    assert "timing unconfirmed" in reason
 
     assert pre_filter_discovery_timing(
         "Associate Product Manager", "Open to the Class of 2027 and new graduates.", "B"
@@ -596,8 +606,8 @@ def test_lane_c_uses_pay_and_shift_gate_without_pm_scoring() -> None:
         scorer_text="unused",
         verbose=False,
     )
-    assert shift["decision"] == "Reject"
-    assert "customer-facing shift" in shift["rejection_reason"]
+    assert shift["decision"] == "Proceed"
+    assert shift["category"] == "Income Now"
 
 
 def test_lane_c_prefers_explicit_pay_before_neighboring_job_ranges() -> None:
@@ -614,7 +624,7 @@ def test_lane_c_prefers_explicit_pay_before_neighboring_job_ranges() -> None:
     assert (low, high) == (20.0, 20.0)
 
 
-def test_lane_c_ignores_negated_shift_language_but_catches_later_positive_scope() -> None:
+def test_lane_c_allows_both_administrative_and_customer_facing_paid_work() -> None:
     from shared.job_eligibility import evaluate_lane_c
 
     eligible, reason, _, _ = evaluate_lane_c(
@@ -633,8 +643,8 @@ def test_lane_c_ignores_negated_shift_language_but_catches_later_positive_scope(
         ),
         "$20/hour",
     )
-    assert eligible is False
-    assert "cashiering" in reason
+    assert eligible is True
+    assert reason == "Lane C keep — stated hourly pay is $20"
 
 
 def test_linkedin_cache_invalidates_timing_reject_from_the_wrong_lane() -> None:
@@ -848,7 +858,7 @@ def test_generic_software_engineering_stays_out_but_technical_gtm_is_in() -> Non
     # A card without graduation wording still needs its JD checked.
     assert classify_title("Forward Deployed Engineer")[0] is True
     assert classify_title("Senior Product Manager, AI Platform")[0] is False
-    assert classify_title("Product Management Intern", "Product Manager Intern")[0] is False
+    assert classify_title("Product Management Intern", "Product Manager Intern")[0] is True
     assert classify_title(
         "Product Management Intern - Fall 2026",
         "Product Manager Intern Fall 2026",
@@ -1031,7 +1041,7 @@ def test_offline_replay_rejects_summer_internship_without_year() -> None:
     assert "Summer internship" in classified["reject_reason"]
 
 
-def test_offline_replay_rejects_hidden_2027_internship_copy() -> None:
+def test_offline_replay_holds_hidden_internship_with_unconfirmed_term() -> None:
     from shared.job_eligibility import classify_discovery_job_offline
 
     classified = classify_discovery_job_offline(
@@ -1044,8 +1054,8 @@ def test_offline_replay_rejects_hidden_2027_internship_copy() -> None:
     )
 
     assert classified["lane"] == "A"
-    assert classified["classification"] == "reject"
-    assert "2027 internship" in classified["reject_reason"]
+    assert classified["classification"] == "unsure"
+    assert "timing unconfirmed" in classified["reject_reason"]
 
 
 def test_product_management_graduate_is_actionable_and_broad_program_is_reviewed() -> None:
@@ -1559,7 +1569,8 @@ def test_2027_coop_date_and_internal_agentic_engineering_reject() -> None:
         }
     )
     assert coop["classification"] == "reject"
-    assert "2027 internship" in coop["reject_reason"]
+    # January-to-June is spring timing, but this generic marketing role still lacks fit.
+    assert "No known role family" in coop["reject_reason"]
 
     internal_ai = classify_discovery_job_offline(
         {
@@ -1586,7 +1597,7 @@ def test_fall_enrollment_text_does_not_override_a_2027_coop_term() -> None:
         }
     )
     assert result["classification"] == "reject"
-    assert "2027 internship" in result["reject_reason"]
+    assert "No known role family" in result["reject_reason"]
 
 
 def test_doe_phrase_requires_us_citizenship() -> None:

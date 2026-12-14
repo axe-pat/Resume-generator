@@ -12,9 +12,12 @@ import subprocess
 import sys
 import time
 import re
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = ROOT / 'venv/bin/python'
+sys.path.insert(0, str(ROOT))
+from shared.discovery_browser_tabs import REGISTRY_ENV, cleanup_owned_tabs
 
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -27,8 +30,11 @@ def execute(command, *, deadline, log_path, cwd=None, env=None):
     remaining = deadline - time.time()
     if remaining <= 0:
         return 124
+    child_env = dict(os.environ if env is None else env)
+    registry = child_env.get(REGISTRY_ENV) or tempfile.mkdtemp(prefix='.owned-tabs-', dir=log_path.parent)
+    child_env[REGISTRY_ENV] = registry
     with log_path.open('a') as output:
-        proc = subprocess.Popen([str(x) for x in command], cwd=cwd or ROOT, env=env,
+        proc = subprocess.Popen([str(x) for x in command], cwd=cwd or ROOT, env=child_env,
                                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             while proc.poll() is None:
@@ -44,6 +50,27 @@ def execute(command, *, deadline, log_path, cwd=None, env=None):
                 except subprocess.TimeoutExpired:
                     os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
+            cleanup_owned_tabs(registry)
+
+def publication_scores(directory):
+    """Keep results from earlier successful attempts of this same run on resume."""
+    log = directory / 'review.log'
+    paths = re.findall(r'^Scored artifact: (.+)$', log.read_text(), re.M) if log.exists() else []
+    jobs = {}
+    used = []
+    for name in dict.fromkeys(paths):
+        path = Path(name)
+        if not path.is_file():
+            continue
+        payload = json.loads(path.read_text())
+        used.append(str(path))
+        for row in payload.get('jobs', []):
+            key = row.get('url') or (row.get('company', ''), row.get('role_title', ''))
+            jobs[key] = row
+    target = directory / 'publication-scored.json'
+    atomic_json(target, {'jobs': list(jobs.values()), 'source_scored_artifacts': used})
+    return target
+
 
 def supervise(stages, *, directory, minutes, resume=False):
     directory.mkdir(parents=True, exist_ok=True)
@@ -78,10 +105,7 @@ def supervise(stages, *, directory, minutes, resume=False):
     finally:
         # Discovery's report is independent of resume generation and outbound work.
         command = [PYTHON, 'discovery/scripts/build_daily_action_queue.py', '--report-stage', 'post_score']
-        review_log=directory/'review.log'
-        paths=re.findall(r'^Scored artifact: (.+)$',review_log.read_text(),re.M)if review_log.exists()else[]
-        exact=Path(paths[-1])if paths and Path(paths[-1]).is_file()else directory/'empty-scored.json'
-        if not exact.exists():atomic_json(exact,{'jobs':[],'scored':0})
+        exact = publication_scores(directory)
         command += ['--scored-artifact',exact]
         code = execute(command, deadline=finish, log_path=directory/'publish.log')
         state['publication_returncode'] = code
@@ -95,6 +119,8 @@ def supervise(stages, *, directory, minutes, resume=False):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--window', choices=['24h','7d'], default='24h')
+    p.add_argument('--lookback-hours', type=int, choices=[24,48,168], help='Posting recency override; preserves the selected daily/weekly budget and query pack.')
+    p.add_argument('--exclude-artifact', action='append', type=Path, default=[], help='Previously reviewed jobs/cards to exclude before LinkedIn JD collection.')
     p.add_argument('--run-id', default=datetime.now().strftime('%Y%m%d-%H%M%S'))
     p.add_argument('--resume', action='store_true')
     p.add_argument('--minutes', type=float, help='Parent-supplied remaining discovery budget.')
@@ -104,18 +130,29 @@ def main():
     for source in ['linkedin','handshake','jobspy','startup-apply']:
         p.add_argument('--skip-'+source,action='store_true')
     args = p.parse_args()
+    if args.legacy_linkedin and (args.lookback_hours is not None or args.exclude_artifact):
+        p.error('--lookback-hours and --exclude-artifact require the streamed LinkedIn collector')
+    if any(not path.is_file() for path in args.exclude_artifact):
+        p.error('Every --exclude-artifact must exist')
     if args.minutes is not None and args.minutes <= 0:p.error('minutes must be positive')
     if not args.run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in args.run_id):
         p.error('run-id must contain letters, digits, hyphens or underscores')
     weekly = args.window == '7d'
+    lookback_hours = args.lookback_hours or (168 if weekly else 24)
+    handshake_window = '48h' if lookback_hours == 48 else '7d' if lookback_hours == 168 else '24h'
     run_directory=ROOT/'discovery/auto/checkpoints'/args.run_id
     stages = [] if args.saved_only else [
-        ('linkedin', [PYTHON,'discovery/scripts/run_linkedin_streamed.py','--window',args.window,'--run-dir',run_directory/'linkedin','--minutes','43'if weekly else'10','--max-new-jds','75'if weekly else'25','--resume'], 2585 if weekly else 605),
-        ('handshake', ['./discovery/scripts/run_handshake_discovery.sh',args.window],360 if weekly else 120),
-        ('jobspy', [PYTHON,'discovery/scripts/fetch_jobspy_breadth.py','--hours-old','168' if weekly else '24','--results','30','--query-index','39','--query-index','41','--query-index','51','--checkpoint-dir',run_directory/'jobspy-checkpoints'],300 if weekly else 180),
+        ('linkedin', [PYTHON,'discovery/scripts/run_linkedin_streamed.py','--window',args.window,'--lookback-hours',str(lookback_hours),'--run-dir',run_directory/'linkedin','--minutes','43'if weekly else'15','--max-new-jds','75'if weekly else'25','--resume'], 2585 if weekly else 930),
+        ('handshake', ['./discovery/scripts/run_handshake_discovery.sh',handshake_window,run_directory/'handshake.json'],360 if weekly else 180),
+        ('handshake-campus', ['./discovery/scripts/run_handshake_discovery.sh',handshake_window,run_directory/'handshake-campus.json','C'],360),
+        ('jobspy', [PYTHON,'discovery/scripts/fetch_jobspy_breadth.py','--hours-old',str(lookback_hours),'--results','30','--query-index','39','--query-index','41','--query-index','51','--query-timeout','90','--run-timeout','270','--checkpoint-dir',run_directory/'jobspy-checkpoints'],285),
         ('startup', [PYTHON,'discovery/auto/startup_apply_pipeline.py','--limit-companies','10','--limit-jobs','15'],180 if weekly else 60),
     ]
     if not args.saved_only:
+        for name,command,_ in stages:
+            if name == 'linkedin':
+                for artifact in args.exclude_artifact:
+                    command.extend(['--exclude-artifact',str(artifact.resolve())])
         if args.include_twelvetwenty:
             stages.append(('twelvetwenty',['/usr/bin/env','TWELVETWENTY_SCORE=0','./discovery/scripts/run_twelvetwenty_discovery.sh',args.window],60))
         if args.legacy_linkedin:
@@ -125,7 +162,7 @@ def main():
         else:
             stages.append(('review',[PYTHON,'discovery/scripts/review_run_discovery.py','--run-dir',run_directory,'--minutes','8'if weekly else'5'],490 if weekly else 310))
     skipped={name for name,flag in [('linkedin',args.skip_linkedin),('handshake',args.skip_handshake),('jobspy',args.skip_jobspy),('startup',args.skip_startup_apply)]if flag}
-    stages=[s for s in stages if s[0]not in skipped and not(s[0]=='hydrate'and args.skip_linkedin)]
+    stages=[s for s in stages if s[0]not in skipped and not(s[0]=='handshake-campus'and args.skip_handshake) and not(s[0]=='hydrate'and args.skip_linkedin)]
     lock_path = ROOT/'discovery/auto/checkpoints/.bounded-discovery.lock'
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open('a') as lock:

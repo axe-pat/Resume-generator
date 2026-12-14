@@ -2,9 +2,31 @@
 
 Local recruiting workflow for discovering jobs, reviewing fit, generating application materials and tracking outcomes. The bounded discovery entrypoint below is under live verification; existing schedules are unchanged.
 
+Start with the [current TODO and run checklist](TODO.md), reviewed December 14,
+and the [project/Git health record](docs/discovery_health_2026-12-14.json).
+The next collection is a seven-day catch-up for 2027 full-time and LA/remote
+Spring roles, deduplicated against known applications and earlier reviewed lists.
+YC/Built In LA coverage repairs and an active Wellfound collector remain pending.
+Six-month strategy and private planning context stay in the separate planning
+chat; this checklist covers discovery execution and repository health.
+
+Daily discovery can bridge a collection gap with
+`venv/bin/python discovery/scripts/run_bounded_discovery.py --window 24h --lookback-hours 48 --run-id <id>`.
+This keeps the daily query pack and 30-minute budget. LinkedIn/JobSpy use the
+48-hour recency; Handshake widens newest-first intake because it lacks a reliable
+native 48-hour filter. See [discovery details](discovery/README.md).
+
 ---
 
 ## How it works
+
+The diagram below describes legacy entrypoints and schedule intentions; it does
+not certify that cron or LaunchAgents are currently active. The manually
+triggered bounded runner is `discovery/scripts/run_bounded_discovery.py`, with
+`--window 7d` for a weekly pull and repeatable `--exclude-artifact` inputs for
+earlier reviewed listings. Collection alone does not finish the JD/eligibility
+review. Discovery scoring currently defaults to Cursor; do not infer a paid
+Haiku call from historical model names or the legacy diagram.
 
 ```
 discovery/auto/pipeline.py   (cron: every 3h)

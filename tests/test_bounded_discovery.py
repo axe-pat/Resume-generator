@@ -65,6 +65,23 @@ def test_policy_budget_and_spring_coverage():
     assert 'Spring 2027' in daily[1]
     assert 'MBA' in daily[2]
 
+def test_daily_catchup_keeps_budget_and_routes_lookback_to_sources(tmp_path,monkeypatch):
+    import sys
+    captured={}
+    def fake_supervise(stages,**kwargs):
+        captured.update(stages={name:list(map(str,cmd))for name,cmd,_ in stages},minutes=kwargs['minutes'])
+        return {'status':'finished','stages':{}}
+    monkeypatch.setattr(runner,'ROOT',tmp_path)
+    monkeypatch.setattr(runner,'supervise',fake_supervise)
+    monkeypatch.setattr(sys,'argv',['runner','--window','24h','--lookback-hours','48','--run-id','test-overlap'])
+    assert runner.main()==0
+    linkedin=captured['stages']['linkedin'];jobspy=captured['stages']['jobspy']
+    assert linkedin[linkedin.index('--window')+1]=='24h'
+    assert linkedin[linkedin.index('--lookback-hours')+1]=='48'
+    assert jobspy[jobspy.index('--hours-old')+1]=='48'
+    assert captured['stages']['handshake'][1]=='48h'
+    assert captured['minutes']==30
+
 def test_handshake_graduate_filter_does_not_require_internship_title():
     from discovery.auto.import_handshake_csv import CsvJob, _handshake_title_prefilter_reason
     item=CsvJob('1','Example','Associate Product Manager, Graduate 2027','','','','','')
@@ -103,3 +120,12 @@ def test_audit_rechecks_prefilter_instead_of_requeuing_paid_review(monkeypatch):
     monkeypatch.setattr(scorer,'score_job',lambda *a,**kw:{'decision':'Error','fit_rationale':'Client unavailable'})
     assert current_prefilter_rejection({},old)==''
     assert completed_review({'decision':'Reject','review_method':'direct saved-JD review, November 13'})
+
+
+def test_resume_publication_keeps_earlier_results_from_same_run(tmp_path):
+    first=tmp_path/'first.json'; second=tmp_path/'second.json'
+    first.write_text(json.dumps({'jobs':[{'url':'a','decision':'Proceed'},{'url':'b','decision':'Unsure'}]}))
+    second.write_text(json.dumps({'jobs':[{'url':'b','decision':'Reject'},{'url':'c','decision':'Proceed'}]}))
+    (tmp_path/'review.log').write_text(f'Scored artifact: {first}\nScored artifact: {second}\n')
+    result=json.loads(runner.publication_scores(tmp_path).read_text())
+    assert {row['url']:row['decision']for row in result['jobs']}=={'a':'Proceed','b':'Reject','c':'Proceed'}

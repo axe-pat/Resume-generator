@@ -58,6 +58,7 @@ sys.path.insert(0, str(_HERE))
 
 from pipeline import COLUMNS, JOBS_XLSX, LOGS_DIR, SHEET_NAME, load_jobs, save_jobs  # noqa: E402
 from scorer import DEFAULT_MODEL, score_batch  # noqa: E402
+from shared.discovery_browser_tabs import new_page as new_discovery_page
 from shared.discovery_search_policy import LINKEDIN_SEARCH_TERMS  # noqa: E402
 
 
@@ -389,7 +390,7 @@ def _ensure_logs_dir() -> Path:
 
 
 def _write_run_artifact(name: str, payload: dict) -> Path:
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     path = _ensure_logs_dir() / f"{name}_{stamp}.json"
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return path
@@ -1179,7 +1180,7 @@ def _ui_observed_results_count(page: Page) -> int | None:
 
 def _session_preflight(context, target_url: str = "https://www.linkedin.com/feed/") -> dict:
     page_count_before = len(context.pages)
-    page = context.new_page()
+    page = new_discovery_page(context)
     page.set_default_timeout(15000)
     try:
         nav_error: Exception | None = None
@@ -1848,7 +1849,7 @@ def _best_company(list_company: str, detail_company: str, insight_text: str, tit
 
 def _open_job_details(page: Page, job_url: str, detail_page: Page | None = None) -> tuple[str, str, str]:
     owns_page = detail_page is None
-    detail_page = detail_page or page.context.new_page()
+    detail_page = detail_page or new_discovery_page(page.context)
     detail_page.set_default_timeout(5000)
     try:
         last_insight_text = ""
@@ -1930,6 +1931,15 @@ def _open_job_details(page: Page, job_url: str, detail_page: Page | None = None)
                 detail_page.wait_for_timeout(800 * attempt)
                 continue
 
+        try:
+            diagnostic = _write_run_artifact("linkedin_jd_failure", {
+                "requested_url": job_url, "landed_url": detail_page.url,
+                "title": detail_page.title(), "quality_issue": last_issue,
+                "body_preview": _body_preview(detail_page),
+            })
+            print(f"[jd-fetch] No usable JD: {job_url}; issue={last_issue}; evidence={diagnostic}", flush=True)
+        except Exception:
+            print(f"[jd-fetch] No usable JD: {job_url}; issue={last_issue}", flush=True)
         return "", last_insight_text, last_company
     except PlaywrightError as exc:
         print(f"[jd-fetch] {job_url}: {type(exc).__name__}: {str(exc)[:240]}", flush=True)
@@ -2852,8 +2862,8 @@ def hydrate_from_raw_artifacts(
 
     hydrate_limit = len(cards) if max_jobs in (None, 0) else min(max_jobs, len(cards))
     hydration_error = ""
-    checkpoint_path = PROJECT_ROOT / "discovery" / "auto" / "logs" / (
-        "linkedin_live_raw_hydration_inflight_" + datetime.now().strftime("%Y-%m-%d_%H%M%S") + ".json"
+    checkpoint_path = _ensure_logs_dir() / (
+        "linkedin_live_raw_hydration_inflight_" + datetime.now().strftime("%Y-%m-%d_%H%M%S_%f") + ".json"
     )
     def save_hydration_progress(progress: dict) -> None:
         snapshot = {
@@ -2870,45 +2880,62 @@ def hydrate_from_raw_artifacts(
             f"hydrating up to {hydrate_limit} JDs."
         )
 
-    with sync_playwright() as playwright:
-        session = _open_linkedin_browser_session(playwright, debug_port)
-        page: Page | None = None
-        detail_page: Page | None = None
-        try:
-            context = session["context"]
-            preflight = _session_preflight(context)
-            if not preflight.get("ok"):
-                raise RuntimeError(
-                    "LinkedIn live preflight failed while hydrating cards. "
-                    f"URL={preflight.get('current_url', '')} "
-                    f"authwall_or_login={preflight.get('authwall_or_login')}"
-                )
-            page = context.new_page()
-            detail_page = context.new_page()
-            page.set_default_timeout(15000)
-            detail_page.set_default_timeout(15000)
-            repair_summary = _repair_scraped_cards(
-                page=page,
-                detail_page=detail_page,
-                cards=cards,
-                quiet=quiet,
-                max_jobs=hydrate_limit,
-                progress_callback=save_hydration_progress,
-            )
-        except Exception as exc:
-            hydration_error = str(exc)
-            repair_summary = JdRepairSummary(
-                candidates=len(cards), attempted=hydrate_limit,
-                repaired=sum(bool(card.jd_text.strip()) for card in cards),
-                remaining_failed=sum(not bool(card.jd_text.strip()) for card in cards),
-            )
-        finally:
-            _close_page_safely(detail_page)
-            _close_page_safely(page)
+    # The scoped public reader verifies the posting ID and description quality.
+    # Use it before paying the browser attach/navigation cost for every batch.
+    from concurrent.futures import ThreadPoolExecutor
+    from discovery.auto.public_job_description import fetch_cached_public_listing
+    pending = [card for card in cards[:hydrate_limit] if _jd_quality_issue(card.jd_text)]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = pool.map(lambda card: fetch_cached_public_listing(asdict(card), timeout=12), pending)
+        for card, result in zip(pending, results):
+            if result.get('retrieval_status') == 'retrieved' and result.get('listing_availability') != 'closed':
+                card.jd_text = result['jd_text']
+            print(f"[public-jd] {card.company}: {result.get('retrieval_status')} ({len(card.jd_text)} chars)", flush=True)
+            save_hydration_progress({'event': 'public_jd_attempt', 'url': card.url})
+    if any(_jd_quality_issue(card.jd_text) for card in cards[:hydrate_limit]):
+        with sync_playwright() as playwright:
+            session = _open_linkedin_browser_session(playwright, debug_port)
+            page: Page | None = None
+            detail_page: Page | None = None
             try:
-                session["cleanup"]()
-            except Exception:
-                pass
+                context = session["context"]
+                preflight = _session_preflight(context)
+                if not preflight.get("ok"):
+                    raise RuntimeError(
+                        "LinkedIn live preflight failed while hydrating cards. "
+                        f"URL={preflight.get('current_url', '')} "
+                        f"authwall_or_login={preflight.get('authwall_or_login')}"
+                    )
+                page = new_discovery_page(context)
+                detail_page = new_discovery_page(context)
+                page.set_default_timeout(15000)
+                detail_page.set_default_timeout(15000)
+                repair_summary = _repair_scraped_cards(
+                    page=page,
+                    detail_page=detail_page,
+                    cards=cards,
+                    quiet=quiet,
+                    max_jobs=hydrate_limit,
+                    progress_callback=save_hydration_progress,
+                )
+            except Exception as exc:
+                hydration_error = str(exc)
+                repair_summary = JdRepairSummary(
+                    candidates=len(cards), attempted=hydrate_limit,
+                    repaired=sum(bool(card.jd_text.strip()) for card in cards),
+                    remaining_failed=sum(not bool(card.jd_text.strip()) for card in cards),
+                )
+            finally:
+                _close_page_safely(detail_page)
+                _close_page_safely(page)
+                try:
+                    session["cleanup"]()
+                except Exception:
+                    pass
+
+    else:
+        repair_summary = JdRepairSummary(candidates=len(pending), attempted=len(pending),
+            repaired=len(pending), remaining_failed=sum(bool(_jd_quality_issue(card.jd_text)) for card in cards))
 
     artifact = _write_run_artifact(
         "linkedin_live_raw_hydrated",
@@ -3097,8 +3124,8 @@ def run_live_discovery(
 
                 _emit_progress(force=True, event="preflight_ok", status="running", total_extracted=0, progress_made=True)
 
-                page = context.new_page()
-                detail_page = context.new_page()
+                page = new_discovery_page(context)
+                detail_page = new_discovery_page(context)
                 page.set_default_timeout(15000)
                 detail_page.set_default_timeout(15000)
 

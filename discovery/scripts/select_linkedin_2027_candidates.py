@@ -43,7 +43,7 @@ TARGET_FAMILIES: tuple[tuple[str, re.Pattern[str]], ...] = (
         "product",
         re.compile(
             r"\b(?:associate\s+product\s+manager|product\s+manager|product\s+management|"
-            r"product\s+owner|product\s+operations?|product\s+strategy|product\s+analyst|"
+            r"product\s+owner|product\s+operations?|product\s+strategy|product\s+analyst|offering\s+management|"
             r"product\s+solutions?\s*(?:&|and)\s*operations?|"
             r"(?:content|global|creative)\s+product\s+[^\n]{0,45}\s+graduate|"
             r"rotational\s+product\s+manager|apm)\b",
@@ -145,15 +145,14 @@ def classify_title(title: str, search_term: str = "") -> tuple[bool, str]:
             return False, "lane_a_2027_internship_title"
         return False, "ineligible_internship_title:" + internship_title_rejection(title)
     if INTERNSHIP_RE.search(title):
-        # The off-cycle lane is intentionally strict: only titles that state an
-        # eligible term proceed to JD hydration. Semantic search otherwise
-        # floods this stage with generic and Summer 2027 internships.
-        if str(search_term or "").strip().casefold() in LANE_A_SEARCH_TERMS:
-            timing = classify_start_timing(title, "")
-            if timing in {"fall_2026_internship", "spring_2027_internship"}:
-                return True, "off_cycle_internship_title"
-            return False, "off_cycle_internship_timing_not_explicit"
-        return False, "internship_outside_lane_b"
+        timing = classify_start_timing(title, "")
+        if timing == "fall_2026_internship":
+            return False, "closed_fall_2026_internship"
+        if timing == "spring_2027_internship":
+            return True, "off_cycle_internship_title"
+        if re.search(r"\b(?:product|program|strategy|strategic|operations?|business|solutions?|mba)\b", title, re.I):
+            return True, "internship_needs_jd_timing_review"
+        return False, "internship_outside_target_families"
     target_family = ""
     for family, pattern in TARGET_FAMILIES:
         if pattern.search(title):
@@ -208,7 +207,7 @@ def has_cohort_signal(title: str, insight: str = "") -> bool:
     """Require card evidence, not the search query's year, before daily JD spend."""
     return bool(re.search(
         r"\b(?:2027|mba|graduates?|new[ -]grad(?:uate)?|university|rotational|"
-        r"entry[ -]level|early[ -]career|pathways)\b", f"{title} {insight}", re.I))
+        r"entry[ -]level|early[ -]career|pathways|master[’\']?s(?:\s+programs?)?)\b", f"{title} {insight}", re.I))
 
 
 def _title_company_key(company: str, title: str) -> str:
@@ -265,7 +264,7 @@ def main() -> int:
                 continue
             seen_urls.add(card.url)
             selected, reason = classify_title(card.title, card.search_term)
-            if selected and args.require_cohort_signal and not has_cohort_signal(card.title, card.insight):
+            if selected and args.require_cohort_signal and not INTERNSHIP_RE.search(card.title) and not has_cohort_signal(card.title, card.insight):
                 selected, reason = False, "unsure_missing_cohort_signal_deferred"
             title_company_key = _title_company_key(card.company, card.title)
             url_key = _url_key(card.url)

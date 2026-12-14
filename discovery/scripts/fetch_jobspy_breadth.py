@@ -23,6 +23,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--results", type=int, default=None, help="Override JobSpy results per query/site.")
     parser.add_argument("--query-index", action="append", type=int, default=[], help="Optional scraper query index; repeatable.")
     parser.add_argument("--checkpoint-dir", type=Path, help="Exact checkpoint directory for this run.")
+    parser.add_argument("--query-timeout", type=int, default=120)
+    parser.add_argument("--run-timeout", type=int, default=5400)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args()
 
@@ -39,6 +41,8 @@ def main() -> int:
         verbose=not args.quiet,
         checkpoint_dir=getattr(args, "checkpoint_dir", None),
         run_report=report,
+        per_query_timeout_seconds=getattr(args, "query_timeout", 120),
+        total_timeout_seconds=getattr(args, "run_timeout", 5400),
     )
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")

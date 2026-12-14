@@ -287,6 +287,8 @@ _NEW_GRAD_ELIGIBILITY_RE = re.compile(
     r"(?:associate|development\s+program|leadership\s+program|rotational\s+program|graduate\s+program)"
     r"[^.\n]{0,60}2027|2027[^.\n]{0,60}"
     r"(?:associate|development\s+program|leadership\s+program|rotational\s+program|graduate\s+program)"
+    r"|complet(?:e|ing)\s+(?:(?:your|their|current|an?|mba)\s+){0,4}degree\s+"
+    r"(?:by|in)\s+(?:the\s+)?(?:spring|summer|may|june)(?:\s+of)?\s+2027"
     r")\b",
     re.I,
 )
@@ -303,6 +305,7 @@ _EARLY_CAREER_TIMING_UNCONFIRMED_RE = re.compile(
     r"\b(?:new\s+grad(?:uate)?s?|recent\s+grad(?:uate)?s?|"
     r"(?:university|college)\s+grad(?:uate)?s?|campus\s+hire|university\s+hires?|"
     r"entry[- ]level|early\s+career|graduate\s+program|product\s+management\s+graduate|"
+    r"mba[^.\n]{0,60}\bgraduate|mba\s+graduate|"
     r"product\s+pathway|project\s+management\s+pathway|"
     r"accelerated\s+career\s+development\s+program|"
     r"mba[^.\n]{0,35}(?:leadership\s+development|rotational|graduate)\s+program)\b",
@@ -693,8 +696,13 @@ def classify_start_timing(role_title: str, jd_text: str) -> str:
     if is_internship and (
         _SPRING_2027_RE.search(role_title or "")
         or _SPRING_2027_PROGRAM_RE.search(jd_text or "")
+        or re.search(r"\b(?:from|starts?|starting|begins?|beginning)(?:\s+date)?[:\s]+(?:january|february|march)\s+(?:\d{1,2},?\s+)?2027\b", jd_text or "", re.I)
     ):
         return "spring_2027_internship"
+    if is_internship and re.search(
+        r"\bFrom\s+May\s+\d{1,2},?\s+2027\s+(?:to|[-–])\s+August\s+\d{1,2},?\s+2027\b", jd_text or "", re.I
+    ):
+        return "summer_2027_internship"
     if is_internship and _SUMMER_2027_RE.search(text):
         return "summer_2027_internship"
     if is_internship and _INTERNSHIP_2027_DATE_RANGE_RE.search(timing_copy):
@@ -797,7 +805,10 @@ def evaluate_discovery_timing(
     if timing == "summer_internship_unspecified_year":
         return "reject", "Timing reject — Summer internship is outside the Fall 2026 internship lane"
     if timing == "other_2027_internship":
-        return "reject", "Timing reject — 2027 internship is outside the supported Fall 2026/Spring 2027 off-cycle lane"
+        timing_copy = re.sub(r"[^.\n]*\bgraduat\w*\b[^.\n]*", "", jd_text or "", flags=re.I)
+        if not re.search(r"\b(?:june|july|august|september|october|november|december|summer|fall|autumn)\b", f"{role_title}\n{timing_copy}", re.I):
+            return "unsure", "Lane A timing unconfirmed — a 2027 year alone does not establish the internship term"
+        return "reject", "Timing reject — 2027 internship is outside the supported Spring 2027 off-cycle lane"
 
     if normalized_lane == LANE_B:
         if timing in {"fall_2026_internship", "spring_2027_internship", "internship_unspecified"}:
@@ -1008,24 +1019,49 @@ def extract_hourly_rate(text: str) -> tuple[float | None, float | None]:
     return None, None
 
 
+def lane_c_clarification_reason(jd_text: str) -> str:
+    """Hold explicit eligibility conflicts; never infer rejection from missing dates."""
+    text = jd_text or ''
+    study = re.search(
+        r"\b(?:federal\s+)?work[\s-]?study(?:\s+(?:funding|award|eligibility))?"
+        r"\s+(?:(?:is|are)\s+)?required\b|"
+        r"\b(?:must\s+have|requires?)\s+(?:a\s+)?(?:federal\s+)?work[\s-]?study\b",
+        text, re.I)
+    if not study:
+        study = re.search(r"\bmust\b[^.\n]{0,140}\bawarded\s+federal\s+work[\s-]?study\b", text, re.I)
+    if not study:
+        study = re.search(r"(?im)^\s*work[\s-]?study\s+(?:student|assistant)\b", text)
+    if study:
+        return 'Lane C funding review — Work Study is required; reconsider only if the employer can offer non-Work-Study funding'
+    commitment = re.search(
+        r"\b(?:must\s+(?:be\s+)?available|(?:minimum|required)\s+(?:availability|commitment))"
+        r"[^.\n]{0,80}?\b(?:through|until)\s+(?:the\s+)?"
+        r"(spring|summer|fall|autumn|winter|january|february|march|april|may|june|july|august|september|october|november|december)"
+        r"\s+(20\d{2})\b", text, re.I)
+    if not commitment:
+        commitment = re.search(
+            r"\blength\s+of\s+appointment\s*:[^\n]{0,80}?[-–]\s*"
+            r"(spring|summer|fall|autumn|winter|january|february|march|april|may|june|july|august|september|october|november|december)"
+            r"\s+(?:\d{1,2},?\s+)?(20\d{2})\b", text, re.I)
+    if commitment:
+        term, year = commitment.group(1).lower(), int(commitment.group(2))
+        if year > 2027 or (year == 2027 and term in {'summer','fall','autumn','july','august','september','october','november','december'}):
+            return f'Lane C timing review — mandatory availability through {term.title()} {year} exceeds the Spring 2027 search window'
+    return ''
+
+
 def evaluate_lane_c(
     role_title: str,
     jd_text: str,
     pay_text: str = "",
 ) -> tuple[bool, str, float | None, float | None]:
-    """Thin income-now gate. Weekly hours/duration are deliberately not scored."""
+    """Income-first pay check; customer-facing, support and shift work are allowed."""
     combined_pay = f"{pay_text or ''}\n{jd_text or ''}"
     low, high = extract_hourly_rate(combined_pay)
     if low is None:
-        return False, "Lane C reject — hourly pay rate is not stated", None, None
-    shift = _customer_shift_signal(role_title, jd_text)
-    if shift:
-        return (
-            False,
-            f"Lane C reject — customer-facing shift work matched: '{shift.group(0)}'",
-            low,
-            high,
-        )
+        return False, "Lane C pay review — hourly pay rate is not stated", None, None
+    if low <= 0:
+        return False, "Lane C reject — role does not state positive hourly compensation", low, high
     rate_text = f"${low:g}-${high:g}" if high != low else f"${low:g}"
     return True, f"Lane C keep — stated hourly pay is {rate_text}", low, high
 
@@ -1306,7 +1342,10 @@ def pre_filter_candidate_education(role_title: str, jd_text: str) -> tuple[bool,
     name of the candidate's current graduate degree.
     """
     text = f"{role_title or ''}\n{jd_text or ''}"
-    if _POST_MAY_2027_GRADUATION_ONLY_RE.search(text):
+    later_graduation = re.search(
+        r"\bgraduat(?:e|ing|ion)\b[^.\n]{0,35}\b(?:no\s+sooner\s+than|no\s+earlier\s+than|not\s+before|on\s+or\s+after)\s+"
+        r"(?:(?:june|july|august|september|october|november|december|summer|fall|autumn)\s+2027|[a-z]+\s+202[89])\b", text, re.I)
+    if _POST_MAY_2027_GRADUATION_ONLY_RE.search(text) or later_graduation:
         return (
             True,
             "Graduation eligibility reject — posting requires a post-May-2027 graduation date; "
@@ -1359,9 +1398,18 @@ def classify_discovery_job_offline(job: dict[str, Any], default_lane: str = LANE
             jd_text,
             str(classified.get("pay_text") or classified.get("pay") or ""),
         )
-        classification = "keep" if eligible else "reject"
-        classified["classification"] = classification
-        classified["reject_reason"] = "" if eligible else reason
+        immigration_reject, immigration_reason = pre_filter_immigration(jd_text)
+        clarification = lane_c_clarification_reason(jd_text) if eligible else ''
+        if immigration_reject:
+            classification, reason = 'reject', immigration_reason
+        elif clarification:
+            classification, reason = 'unsure', clarification
+        elif not eligible and 'pay rate is not stated' in reason:
+            classification = 'unsure'
+        else:
+            classification = 'keep' if eligible else 'reject'
+        classified['classification'] = classification
+        classified['reject_reason'] = '' if classification == 'keep' else reason
         return classified
 
     if not jd_text.strip():

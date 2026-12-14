@@ -79,4 +79,18 @@ EOF
   exit 1
 fi
 
+# Other sites need browser identity/readiness, not LinkedIn navigation or login.
+if [[ "${DISCOVERY_BROWSER_CHECK_ONLY:-0}" == "1" ]]; then
+  "$PYTHON_BIN" - "$DEBUG_PORT" <<'PYCODE'
+import json, sys
+from urllib.request import urlopen
+with urlopen('http://127.0.0.1:'+str(int(sys.argv[1]))+'/json/version', timeout=5) as response:
+    version=json.load(response)
+if not version.get('webSocketDebuggerUrl'):
+    raise SystemExit('Chrome debugging endpoint is not ready')
+print('Canonical automation browser identity and endpoint verified; site login is checked by its collector.')
+PYCODE
+  exit $?
+fi
+
 "$PYTHON_BIN" discovery/auto/check_linkedin_live.py "$@"

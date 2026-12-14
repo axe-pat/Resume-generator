@@ -61,8 +61,8 @@ def test_supported_off_cycle_titles_enter_hydration(title, search_term):
     ("Product Management Intern", "Product Manager Intern"),
     ("MBA Intern", "MBA Intern"),
 ])
-def test_ambiguous_and_legacy_generic_internships_do_not_enter_hydration(title, search_term):
-    assert classify_title(title, search_term)[0] is False
+def test_relevant_ambiguous_internships_enter_jd_review(title, search_term):
+    assert classify_title(title, search_term)[0] is True
 
 
 def test_graduation_year_does_not_override_fall_internship():
@@ -92,7 +92,7 @@ def test_capture_and_hydration_prioritize_full_time():
     assert [term for term, _ in DEFAULT_SEARCHES] == list(LINKEDIN_SEARCH_TERMS)
 
 
-def test_handshake_active_lane_requires_explicit_spring_title():
+def test_handshake_reads_relevant_internships_before_deciding_term():
     from discovery.auto.import_handshake_csv import (
         CsvJob,
         HANDSHAKE_QUERY_PACKS,
@@ -102,10 +102,8 @@ def test_handshake_active_lane_requires_explicit_spring_title():
     def job(title):
         return CsvJob("1", "Example", title, "Technology", "", "", "", "")
 
-    assert HANDSHAKE_QUERY_PACKS["A"] == ("product manager intern Spring 2027",)
-    assert _handshake_title_prefilter_reason(job("Product Manager Intern")) == (
-        "lane_a_not_explicit_spring_2027"
-    )
+    assert "product intern" in HANDSHAKE_QUERY_PACKS["A"]
+    assert _handshake_title_prefilter_reason(job("Product Manager Intern")) == ""
     assert _handshake_title_prefilter_reason(
         job("Product Manager Intern - Spring 2027")
     ) == ""
@@ -166,3 +164,12 @@ def test_capture_only_saves_cards_without_hydration(tmp_path, monkeypatch):
     assert runner.main()==0
     assert len(calls)==2
     assert calls[0][calls[0].index('--pages')+1]=='1'
+
+
+def test_missing_internship_term_and_masters_programs_get_description_review():
+    from discovery.scripts.select_linkedin_2027_candidates import has_cohort_signal
+    assert classify_title('Tencent Cloud CPaaS Product Management Intern','Product Manager Intern Spring 2027')[0]
+    assert classify_title('Technical Program Manager Intern, Reality Labs — 2027','Product Manager Intern Spring 2027')[0]
+    assert classify_title('Offering Management Program- MBA','MBA Product Manager 2027')[0]
+    assert has_cohort_signal("Product Manager, Master's Programs")
+    assert not classify_title('Product Manager Intern - Summer 2027','Product Manager Intern Spring 2027')[0]

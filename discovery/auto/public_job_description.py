@@ -74,3 +74,27 @@ def fetch_public_listing(card: dict, *, timeout: float = 20) -> dict:
         return parse_public_listing(response.text, requested_url=url, final_url=response.url)
     except requests.RequestException as exc:
         return {"retrieval_status": "network_error", "retrieval_error": str(exc)[:300], "jd_text": ""}
+
+
+def fetch_cached_public_listing(card: dict, *, timeout: float = 12) -> dict:
+    """Reuse successful descriptions for six hours to avoid repeat public requests."""
+    import os
+    import time
+    from pathlib import Path
+    target = posting_id(str(card.get('url') or ''))
+    if not target:
+        return {'retrieval_status': 'unsupported_url', 'jd_text': ''}
+    cache = Path(__file__).parent / 'logs' / 'public_jd_cache' / (target + '.json')
+    try:
+        saved = json.loads(cache.read_text())
+        if time.time() - cache.stat().st_mtime < 21600 and not _jd_quality_issue(saved.get('jd_text', '')):
+            return saved
+    except (OSError, ValueError):
+        pass
+    result = fetch_public_listing(card, timeout=timeout)
+    if result.get('retrieval_status') == 'retrieved':
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temporary = cache.with_suffix(f'.{os.getpid()}.tmp')
+        temporary.write_text(json.dumps(result))
+        temporary.replace(cache)
+    return result

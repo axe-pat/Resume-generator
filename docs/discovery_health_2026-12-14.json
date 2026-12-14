@@ -1,0 +1,57 @@
+{
+  "as_of": "2026-12-14",
+  "scope": "Project documentation, Git hygiene and offline validation before the next discovery-only weekly run.",
+  "status": "health_checks_passed_checkpoint_pending",
+  "todo": "../TODO.md",
+  "validation": {
+    "discovery_offline_tests": 189,
+    "outreach_linkedin_service_tests": 39,
+    "results": "all passed",
+    "resume_generator_diff_check": "passed",
+    "outreach_diff_check": "passed with core.whitespace=cr-at-eol; existing CSV line endings were not rewritten"
+  },
+  "git": {
+    "remotes_fetched": [
+      "ResumeGenerator v1/origin",
+      "Outreach/origin"
+    ],
+    "before_checkpoint": {
+      "ResumeGenerator v1": "main equals origin/main at eb79093; uncommitted work present",
+      "Outreach": "main equals origin/main at e13cd0d; uncommitted work present"
+    },
+    "recovery_snapshot": "discovery/auto/checkpoints/health-20261214-133013/manifest.json",
+    "snapshot_contents": "Tracked binary patches, status manifests, untracked text backups, and an archive of 27 missing generated application files from HEAD. Local only; ignored by Git.",
+    "excluded_from_discovery_checkpoint": [
+      "unfinished resume/story changes",
+      "new private planning/source material",
+      "live Outreach CSV/proof/selection data",
+      "legacy Fall campaign launchers",
+      "secrets and browser data",
+      "profile/profile.md",
+      "docs/career_workbench/job_search_2026-12_to_2027-06.json",
+      "CLAUDE.md resume-work instructions"
+    ],
+    "checkpoint_commits": [],
+    "push_verified": false,
+    "object_connectivity": "Both repositories passed git fsck --connectivity-only --no-reflogs",
+    "resumegenerator_visibility": "public; private profile/planning material excluded"
+  },
+  "weekly_run": {
+    "status": "not_started",
+    "posting_window_days": 7,
+    "last_confirmed_collection": "2026-12-10",
+    "lanes": [
+      "2027 MBA/graduate full-time",
+      "LA or US-remote Spring/Winter company internships/co-ops",
+      "paid campus/Handshake income"
+    ],
+    "dedupe": "Freeze known applications and prior reviewed/application artifacts plus workbook exclusions; avoid company-only suppression and do not invent application dates.",
+    "provider": "Cursor only; no paid API fallback",
+    "outbound_messages_or_applications": false,
+    "coverage_caveat": "Existing bounded collectors only. Wellfound is not implemented; YC/Built In LA validation and richer startup coverage remain pending. 12twenty is manual. Do not call the overall run exhaustive or error-free from exit status alone."
+  },
+  "related_scripts": {
+    "discovery/scripts/finalize_run_eligibility.py": "Existing local saved-JD campus reconciliation helper reviewed during health check; its outputs still require the current two-list publication contract. It is not automatically launched by this pass."
+  },
+  "runtime_changes_in_this_health_pass": "A staged-checkout test found that first hydration depended on an existing logs directory. Hydration now creates its configured log/checkpoint directory before writing; the regression uses a nonexistent directory. Source collectors and query budgets are otherwise unchanged."
+}
