@@ -151,3 +151,20 @@ def test_resume_publication_keeps_earlier_results_from_same_run(tmp_path):
     (tmp_path/'review.log').write_text(f'Scored artifact: {first}\nScored artifact: {second}\n')
     result=json.loads(runner.publication_scores(tmp_path).read_text())
     assert {row['url']:row['decision']for row in result['jobs']}=={'a':'Proceed','b':'Reject','c':'Proceed'}
+
+
+def test_linkedin_gaps_report_as_ran_with_counts(tmp_path):
+    import json
+    from discovery.scripts.run_bounded_discovery import source_metric
+    (tmp_path / 'linkedin').mkdir()
+    (tmp_path / 'linkedin' / 'stream-state.json').write_text(json.dumps(
+        {'status': 'finished_with_gaps', 'admitted': 57, 'jds_saved': 46}))
+    row = source_metric('linkedin', {'returncode': 2}, tmp_path)
+    assert row == {'status': 'ran', 'returncode': 2, 'gaps': True, 'jds_saved': 46, 'jds_missing': 11}
+
+
+def test_real_failures_stay_failed(tmp_path):
+    from discovery.scripts.run_bounded_discovery import source_metric
+    assert source_metric('linkedin', {'returncode': 2}, tmp_path)['status'] == 'failed'
+    assert source_metric('jobspy', {'returncode': 1}, tmp_path)['status'] == 'failed'
+    assert source_metric('handshake', {'returncode': 0}, tmp_path)['status'] == 'ran'

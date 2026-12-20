@@ -133,6 +133,29 @@ def supervise(stages, *, directory, minutes, resume=False, renew_budget=False):
         atomic_json(path, state)
     return state
 
+def source_metric(name, row, run_directory):
+    """Report a source as failed only when it produced nothing usable.
+
+    The LinkedIn stream exits 2 for "finished_with_gaps": every search ran but
+    some descriptions could not be fetched. That is a run with gaps, not a
+    failure; keep status "ran" (downstream readers know ran/failed/skipped)
+    and expose the gap counts.
+    """
+    code = row.get('returncode')
+    if code == 0:
+        return {'status': 'ran', 'returncode': code}
+    if name == 'linkedin' and code == 2:
+        try:
+            stream = json.loads((Path(run_directory) / 'linkedin' / 'stream-state.json').read_text())
+        except (OSError, ValueError):
+            stream = {}
+        saved = int(stream.get('jds_saved') or 0)
+        if stream.get('status') == 'finished_with_gaps' and saved:
+            return {'status': 'ran', 'returncode': code, 'gaps': True, 'jds_saved': saved,
+                    'jds_missing': max(0, int(stream.get('admitted') or 0) - saved)}
+    return {'status': 'failed', 'returncode': code}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--window', choices=['24h','7d'], default='24h')
@@ -205,7 +228,7 @@ def main():
     publication=run_directory/'publish.log'
     outputs=re.findall(r'^Wrote JSON: (.+)$',publication.read_text(),re.M)if publication.exists()else[]
     metrics=ROOT/'discovery/source_validation'/f'{args.run_id}-source-run-metrics.json'
-    atomic_json(metrics,{'run_id':args.run_id,'sources':{name:{'status':'ran'if row.get('returncode')==0 else'failed','returncode':row.get('returncode')}for name,row in state['stages'].items()}})
+    atomic_json(metrics,{'run_id':args.run_id,'sources':{name:source_metric(name,row,run_directory)for name,row in state['stages'].items()}})
     atomic_json(ROOT/'discovery/source_validation'/f'{args.run_id}-daily-engine-run-manifest.json',{'run_id':args.run_id,'status':state['status'],'source_metrics':str(metrics),'action_queue':outputs[-1]if outputs else'','bounded_state':str(run_directory/'state.json')})
     return 0 if state['status']=='finished' else 2
 

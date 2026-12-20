@@ -140,3 +140,28 @@ def test_fast_hydration_artifacts_cannot_overwrite_each_other(tmp_path, monkeypa
     b=live._write_run_artifact('hydrated',{'cards':['second']})
     assert a!=b
     assert json.loads(a.read_text())['cards']==['first']
+
+
+def test_public_reads_back_off_on_429_and_retry():
+    from discovery.auto.linkedin_live import _paced_public_reads
+    calls, sleeps = [], []
+    replies = iter([{'retrieval_status': 'http_429'}, {'retrieval_status': 'retrieved', 'jd_text': 'x'}])
+    def fetch(card):
+        calls.append(card)
+        return next(replies)
+    out = list(_paced_public_reads(['a'], fetch, sleep=sleeps.append))
+    assert calls == ['a', 'a']
+    assert sleeps == [8]
+    assert out[0][1]['retrieval_status'] == 'retrieved'
+
+
+def test_public_reads_stop_after_persistent_throttling():
+    from discovery.auto.linkedin_live import _paced_public_reads
+    calls = []
+    def fetch(card):
+        calls.append(card)
+        return {'retrieval_status': 'http_429'}
+    out = list(_paced_public_reads(list('abcdef'), fetch, sleep=lambda s: None, max_throttled=2))
+    # Two listings exhaust their retries; the rest go to the signed-in browser.
+    assert [card for card, _ in out] == ['a', 'b']
+    assert len(calls) == 6

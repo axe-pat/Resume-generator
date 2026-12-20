@@ -1030,6 +1030,34 @@ def _jd_quality_issue(text: str) -> str:
     return ""
 
 
+PUBLIC_THROTTLE_STATUSES = {"http_429", "http_999"}
+
+
+def _paced_public_reads(pending, fetch, *, sleep=time.sleep, pause_seconds=1.5,
+                        backoff_seconds=(8, 20), max_throttled=3):
+    """Read public listings one at a time.
+
+    LinkedIn answers parallel bursts with HTTP 429. Space requests, retry a
+    throttled listing after a backoff, and stop public reads once throttling
+    persists so the signed-in browser repairs the remainder.
+    """
+    throttled = 0
+    for index, card in enumerate(pending):
+        if throttled >= max_throttled:
+            return
+        if index:
+            sleep(pause_seconds)
+        result = fetch(card)
+        for delay in backoff_seconds:
+            if result.get("retrieval_status") not in PUBLIC_THROTTLE_STATUSES:
+                break
+            sleep(delay)
+            result = fetch(card)
+        if result.get("retrieval_status") in PUBLIC_THROTTLE_STATUSES:
+            throttled += 1
+        yield card, result
+
+
 def _expand_job_description(page: Page) -> None:
     expanders = [
         page.get_by_role("button", name=re.compile("show more", re.I)),
@@ -2882,16 +2910,15 @@ def hydrate_from_raw_artifacts(
 
     # The scoped public reader verifies the posting ID and description quality.
     # Use it before paying the browser attach/navigation cost for every batch.
-    from concurrent.futures import ThreadPoolExecutor
     from discovery.auto.public_job_description import fetch_cached_public_listing
     pending = [card for card in cards[:hydrate_limit] if _jd_quality_issue(card.jd_text)]
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        results = pool.map(lambda card: fetch_cached_public_listing(asdict(card), timeout=12), pending)
-        for card, result in zip(pending, results):
-            if result.get('retrieval_status') == 'retrieved' and result.get('listing_availability') != 'closed':
-                card.jd_text = result['jd_text']
-            print(f"[public-jd] {card.company}: {result.get('retrieval_status')} ({len(card.jd_text)} chars)", flush=True)
-            save_hydration_progress({'event': 'public_jd_attempt', 'url': card.url})
+    for card, result in _paced_public_reads(
+        pending, lambda card: fetch_cached_public_listing(asdict(card), timeout=12)
+    ):
+        if result.get('retrieval_status') == 'retrieved' and result.get('listing_availability') != 'closed':
+            card.jd_text = result['jd_text']
+        print(f"[public-jd] {card.company}: {result.get('retrieval_status')} ({len(card.jd_text)} chars)", flush=True)
+        save_hydration_progress({'event': 'public_jd_attempt', 'url': card.url})
     if any(_jd_quality_issue(card.jd_text) for card in cards[:hydrate_limit]):
         with sync_playwright() as playwright:
             session = _open_linkedin_browser_session(playwright, debug_port)

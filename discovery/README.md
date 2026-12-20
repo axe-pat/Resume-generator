@@ -1,5 +1,15 @@
 # Discovery Layer
 
+December 19 LinkedIn description fixes: public listing reads now run one at a
+time with a 1.5-second gap. An HTTP 429/999 reply is retried after 8 and then 20
+seconds, and after three persistently throttled listings the remaining
+descriptions go straight to the signed-in browser repair (`_paced_public_reads`
+in `auto/linkedin_live.py`). In `*-source-run-metrics.json`, a LinkedIn stream
+that exits 2 with `finished_with_gaps` and saved descriptions now reports
+`status: ran` with `gaps`, `jds_saved` and `jds_missing`, instead of `failed`.
+Cards whose description was never fetched are not added to the dedupe baseline,
+so they are retried automatically while still inside the lookback window.
+
 December 18 closeout corrections: an explicit requirement to hold an engineering
 degree by May 2027 establishes 2027 cohort eligibility. A standalone Handshake
 `Paid` compensation field qualifies campus work without inventing an hourly rate;
