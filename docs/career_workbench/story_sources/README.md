@@ -20,7 +20,7 @@ This file is the human-readable index for reusable stories and answer material. 
   Polished spoken versions of reusable stories. Best for interview prep, TMAY/Why Company drafts, and behavioral/product answer scripts.
 
 - `docs/career_workbench/story_sources/pei_spoken_finals/`
-  McKinsey PEI spoken finals (22 Oct 2026, Connection 21 Oct). Source of truth for the Intuit outage, Intuit out-of-sync automation, Hevo 2.0 way-of-working, and Fluo settling-plan stories. Read `pei_spoken_finals/README.md` before rendering a resume bullet or cover-letter angle from them.
+  Spoken final versions of key stories (private, not in git). Source of truth for the Intuit outage, Intuit out-of-sync automation, Hevo 2.0 way-of-working, and Fluo settling-plan stories. Read `pei_spoken_finals/README.md` before rendering a resume bullet or cover-letter angle from them.
 
 - `resume/freeform/prompts/freeform_master_v2.txt`
   PM-track resume bullet source. Use this when a story is ready to become resume-grade.
