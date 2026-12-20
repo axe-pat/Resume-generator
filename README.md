@@ -17,7 +17,7 @@ This grants a fresh bounded budget, reviews recovered descriptions first, and
 reuses completed queries. Ordinary resume preserves its original deadline.
 Idle-sleep prevention does not override lid closure, forced sleep or power loss.
 
-Start with the [current TODO and run checklist](TODO.md), reviewed December 14,
+Start with the [current TODO and run checklist](TODO.md), reviewed December 20,
 and the [project/Git health record](docs/discovery_health_2026-12-14.json).
 The next collection is a seven-day catch-up for 2027 full-time and LA/remote
 Spring roles, deduplicated against known applications and earlier reviewed lists.
