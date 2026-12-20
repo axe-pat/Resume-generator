@@ -359,6 +359,20 @@ ends 5 days after the referral ask, or when the deadline is that close. Company 
 venv/bin/python discovery/scripts/flag_hold_postings.py
 ```
 
+### Daily report
+
+`build_daily_report.py` builds one page from saved state in both repositories: days left to January 22 and
+February 13, alerts, apply list with hold flags, companies to approve, outreach batch, replies that need
+an answer, and a source table. It collects nothing and sends nothing.
+
+```bash
+venv/bin/python discovery/scripts/build_daily_report.py   # writes ../job_search/daily_reports/YYYY-MM-DD.md
+```
+
+Each source shows a status and count: `ok`, `gaps` (ran, but part of it failed), `stale` (older than 2
+days; 12twenty allows 4, then 5 after January 22), `not run`, or `FAILED`. An unreadable source is reported
+as unknown, never as zero. Run it after the nightly run; it is not scheduled yet.
+
 ### Startup apply pipeline
 
 Current cross-source work and known gaps are maintained in the root
