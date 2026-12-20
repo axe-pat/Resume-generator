@@ -40,7 +40,11 @@ def world(tmp_path, monkeypatch):
     _write(outreach / "workspace/company_discovery/company_discovery_review.csv",
            header + "Acme,https://acme.test,,AI | tools,12,promote,pending\nOld,,,x,12,promote,approved\nMeh,,,x,5,research,pending\n")
     _write(outreach / "workspace/company_discovery/company_discovery_summary.json", {"generated_at": "2026-07-27T16:14:21+00:00"})
-    _write(outreach / "artifacts/20261220-100000-track-2-daily-plan.json", {"selected": [{"company": "Acme", "campaign_action": "map_more_contacts"}]})
+    batches = tmp_path / "outreach_batches"
+    _write(batches / "2026-12-20.json", {"date": "2026-12-20", "phase_status": "prepared", "errors": ["Beta: discovery_failed"],
+                                         "invites": [{"id": "I01", "company": "Acme", "name": "Pat Lee", "title": "PM",
+                                                      "linkedin_url": "https://www.linkedin.com/in/pat/", "note": "Hi Pat"}]})
+    monkeypatch.setattr(report, "BATCH_DIR", batches)
     monkeypatch.setattr(report, "flags", lambda root, today: report.Source("Tracker flags", "ok", 10, today, "", [
         {"holds": [{**job, "verdict": "hold", "reason": "ask"}], "alerts": []}, []]))
     return root, outreach
@@ -77,3 +81,26 @@ def test_countdown_after_the_deadline(world, day, expected):
 
 def test_stale_twelvetwenty_after_four_days(world):
     assert report.collect(*world, date(2026, 12, 22))["twelvetwenty"].status == "stale"
+
+
+def test_invite_batch_counts_and_goes_stale_next_day(world):
+    assert report.collect(*world, TODAY)["outreach"].status == "gaps"
+    assert report.collect(*world, TODAY)["outreach"].count == 1
+    assert report.collect(*world, date(2026, 12, 21))["outreach"].status == "stale"
+
+
+def test_missing_invite_batch_is_a_failure(world, tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "BATCH_DIR", tmp_path / "none")
+    assert report.collect(*world, TODAY)["outreach"].status == "FAILED"
+
+
+def test_tick_boxes_render_and_survive_a_rebuild(world, tmp_path):
+    sources = report.collect(*world, TODAY)
+    text = report.render(sources, NOW)
+    assert "- [ ] job 7 | **HOLD** [Dream Co, APM]" in text
+    assert "- [ ] invite I01 | [Acme: Pat Lee]" in text and "  > Hi Pat" in text
+    path = tmp_path / "report.md"
+    path.write_text(text.replace("- [ ] invite I01", "- [x] invite I01").replace("- [ ] job 7", "- [X] job 7"))
+    assert report.ticked(path) == {"job": {"7"}, "invite": {"I01"}}
+    rebuilt = report.render(sources, NOW, report.ticked(path))
+    assert "- [x] invite I01" in rebuilt and "- [x] job 7" in rebuilt

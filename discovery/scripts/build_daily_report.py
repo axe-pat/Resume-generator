@@ -30,6 +30,8 @@ from discovery.scripts.run_bounded_discovery import source_metric  # noqa: E402
 
 OUTREACH = ROOT.parent / "Outreach"
 REPORT_DIR = ROOT.parent / "job_search" / "daily_reports"
+BATCH_DIR = ROOT.parent / "job_search" / "outreach_batches"
+TICK = re.compile(r"^- \[[xX]\] (job|invite) (\S+)", re.MULTILINE)
 PACIFIC = ZoneInfo("America/Los_Angeles")
 DEADLINES = (("Spring CPT request (self-deadline)", date(2027, 1, 22)),
              ("OPT I-20 request to OIS", date(2027, 2, 13)))
@@ -153,11 +155,24 @@ def companies(outreach: Path) -> Source:
     return Source("Company discovery", "ok", len(ready), as_of, f"{len(pending) - len(ready)} more need research", ready)
 
 
-def outreach_batch(outreach: Path) -> Source:
-    path = newest(outreach / "artifacts", "*-track-2-daily-plan.json")
-    selected = read_json(path)["selected"]
-    stamp = datetime.strptime(path.name[:15], "%Y%m%d-%H%M%S").replace(tzinfo=ZoneInfo("UTC"))
-    return Source("Outreach plan", "ok", len(selected), stamp.astimezone(PACIFIC).date(), "", selected)
+def invite_batch(batch_dir: Path) -> Source:
+    """Tonight's drafted invites (Outreach build-invite-batch). Nothing in it is sent yet."""
+    batch = read_json(newest(batch_dir, "*.json"))
+    invites, errors = batch["invites"], batch.get("errors") or []
+    as_of = date.fromisoformat(batch["date"])
+    if batch["phase_status"] == "failed":
+        return Source("Invite batch", "FAILED", len(invites), as_of, "; ".join(errors) or "drafting failed")
+    return Source("Invite batch", "gaps" if errors else "ok", len(invites), as_of,
+                  "; ".join(errors[:3]) + (f" (+{len(errors) - 3} more)" if len(errors) > 3 else ""), invites)
+
+
+def ticked(path: Path) -> dict[str, set[str]]:
+    """IDs Akshat ticked in a report: {"job": {...}, "invite": {...}}."""
+    found: dict[str, set[str]] = {"job": set(), "invite": set()}
+    if path.exists():
+        for kind, item in TICK.findall(path.read_text(encoding="utf-8")):
+            found[kind].add(item)
+    return found
 
 
 def replies(outreach: Path) -> Source:
@@ -178,7 +193,8 @@ def flags(_: Path, today: date) -> Source:
                   [found, to_check])
 
 
-def collect(root: Path, outreach: Path, today: date) -> dict[str, Source]:
+def collect(root: Path, outreach: Path, today: date, batch_dir: Path | None = None) -> dict[str, Source]:
+    batch_dir = batch_dir or BATCH_DIR
     sources = {stage: guarded(name, lambda stage=stage: discovery_stage(root, stage), today)
                for stage, name in STAGES.items()}
     # The plan checks 12twenty twice a week until Jan 22, then every 5 days.
@@ -186,7 +202,7 @@ def collect(root: Path, outreach: Path, today: date) -> dict[str, Source]:
     sources["queue"] = guarded("Apply queue", lambda: apply_queue(root), today)
     sources["flags"] = guarded("Tracker flags", lambda: flags(root, today), today)
     sources["companies"] = guarded("Company discovery", lambda: companies(outreach), today)
-    sources["outreach"] = guarded("Outreach plan", lambda: outreach_batch(outreach), today)
+    sources["outreach"] = guarded("Invite batch", lambda: invite_batch(batch_dir), today, 0)
     sources["replies"] = guarded("LinkedIn replies", lambda: replies(outreach), today)
     return sources
 
@@ -212,10 +228,17 @@ def section(title: str, source: Source, lines: list[str]) -> list[str]:
     return out
 
 
-def render(sources: dict[str, Source], now: datetime) -> str:
+def render(sources: dict[str, Source], now: datetime, ticks: dict[str, set[str]] | None = None) -> str:
     today = now.date()
+    ticks = ticks or {"job": set(), "invite": set()}
+
+    def box(kind: str, item: object) -> str:
+        return f"- [{'x' if str(item) in ticks[kind] else ' '}] {kind} {item} |"
+
     out = [f"# Daily report, {today:%A} {today:%B} {today.day}, {today.year}", "",
-           f"Built {now:%H:%M} PT from saved state. Nothing was collected or sent.", ""]
+           f"Built {now:%H:%M} PT from saved state. Nothing was collected or sent.",
+           "To approve, tick boxes ([x]) under Apply list and Invite batch, save, then run the execute step "
+           "(discovery/scripts/run_recruiting_execute.py). Rebuilding this report keeps your ticks.", ""]
     for label, day in DEADLINES:
         left = (day - today).days
         out.append(f"- **{label}, {day:%b} {day.day}:** " + (f"{left} days left" if left > 0 else "today" if left == 0 else f"passed {-left} days ago"))
@@ -242,7 +265,7 @@ def render(sources: dict[str, Source], now: datetime) -> str:
         flag = verdicts.get(str(job["id"]))
         mark = "**HOLD** " if flag and flag["verdict"] == "hold" else ""
         extra = [f"score {job['fit_score'] or 'none'}"] + ([f"deadline {job['deadline']}"] if job.get("deadline") else [])
-        lines.append(f"- {mark}{link(job['company'] + ', ' + job['role_title'], job['url'])}, {', '.join(extra)}"
+        lines.append(f"{box('job', job['id'])} {mark}{link(job['company'] + ', ' + job['role_title'], job['url'])}, {', '.join(extra)}"
                      + (f". {flag['reason']}" if flag else ""))
     out += section("Apply list", sources["queue"], lines)
     queued = {str(job["id"]) for job in sources["queue"].items}
@@ -256,8 +279,9 @@ def render(sources: dict[str, Source], now: datetime) -> str:
     out += section("Companies to approve", sources["companies"], [
         f"- {link(row['company_name'], row['website'] or row['linkedin_company_url'])}, {row['rubric_total']}/15. {clean(row['description'])}"
         for row in sources["companies"].items])
-    out += section("Outreach batch", sources["outreach"], [
-        f"- {clean(row['company'])}: {clean(row['campaign_action']).replace('_', ' ')}. {clean(row.get('reason'))}"
+    out += section("Invite batch", sources["outreach"], [
+        f"{box('invite', row['id'])} {link(row['company'] + ': ' + row['name'], row['linkedin_url'])}"
+        f"{', ' + clean(row['title'], 60) if row.get('title') else ''}\n  > {clean(row['note'], 400)}"
         for row in sources["outreach"].items])
     out += section("Replies needing you", sources["replies"], [
         f"- {'**High** ' if row['priority'] == 'high' else ''}{link(row['person'] + ', ' + row['company'], row['thread_url'] or row['linkedin_url'])} "
@@ -277,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     sources = collect(ROOT, OUTREACH, now.date())
     args.out_dir.mkdir(parents=True, exist_ok=True)
     path = args.out_dir / f"{now.date()}.md"
-    path.write_text(render(sources, now), encoding="utf-8")
+    path.write_text(render(sources, now, ticked(path)), encoding="utf-8")
     print(f"Report: {path}")
     for source in sources.values():
         print(f"  {source.status:<8} {source.name}: {'unknown' if source.count is None else source.count}")

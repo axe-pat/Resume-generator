@@ -1,6 +1,9 @@
-"""One review-only daily entrypoint over bounded discovery and existing Outreach planning."""
+"""One review-only daily entrypoint over bounded discovery and existing Outreach planning.
+
+It drafts the invite batch but sends nothing; run_recruiting_execute.py sends approved rows."""
 import argparse,csv,json,re,subprocess,sys,time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 OUTREACH=ROOT.parent/'Outreach'
@@ -77,6 +80,33 @@ def refresh_companies(directory, run_id):
     codes['company_review_returncode']=execute(command,deadline=time.time()+60,log_path=directory/'company-review.log',cwd=OUTREACH)
     return codes
 
+BATCH_DIR=ROOT.parent/'job_search'/'outreach_batches'
+DRAFT_MINUTES=20
+
+def draft_invites(directory, plan_path, browser_ok, batch_dir=None):
+    """Draft tonight's invites and write the dated batch for Akshat to approve. Sends nothing.
+
+    Uses Outreach run-track-2-daily-plan with --execute --live-linkedin (live reads, safe tracker
+    updates, notes drafted) and never --send-linkedin. Sending is the separate execute step.
+    """
+    batch_dir=batch_dir or BATCH_DIR;python=str(OUTREACH/'.venv/bin/python');codes={}
+    today=datetime.now(ZoneInfo('America/Los_Angeles')).date().isoformat()
+    if not browser_ok:
+        # Show the gap in the report, but never overwrite a batch already drafted today.
+        if not (batch_dir/f'{today}.json').exists():
+            atomic_json(batch_dir/f'{today}.json',{'schema':'outreach.invite_batch','date':today,'phase_status':'failed','invites':[],'errors':['Browser preflight failed; no invites drafted']})
+        codes['invite_draft_returncode']=1
+        return codes
+    log=directory/'invite-draft.log'
+    command=[python,'main.py','run-track-2-daily-plan','--workspace','workspace','--daily-plan-artifact',str(plan_path),'--execute','--live-linkedin']
+    assert '--send-linkedin' not in command
+    codes['invite_draft_returncode']=execute(command,deadline=time.time()+DRAFT_MINUTES*60,log_path=log,cwd=OUTREACH)
+    runs=re.findall(r'Run artifact: (.+\.json)',log.read_text())if log.exists()else[]
+    if not runs:
+        codes['invite_batch_returncode']=1;return codes
+    codes['invite_batch_returncode']=execute([python,'main.py','build-invite-batch','--run-artifact',runs[-1].strip(),'--output-dir',str(batch_dir)],deadline=time.time()+60,log_path=directory/'invite-batch.log',cwd=OUTREACH)
+    return codes
+
 def main():
     global ACTIVE_DIRECTORY
     p=argparse.ArgumentParser(description=__doc__)
@@ -103,12 +133,13 @@ def main():
         if source.exists():state=json.loads(source.read_text())
         stages.update(refresh_companies(directory,a.run_id))
     # Read-only planner: no --execute, --live-linkedin or send flags.
-    result=subprocess.run([str(OUTREACH/'.venv/bin/python'),'main.py','build-track-2-daily-plan','--workspace','workspace','--max-companies','10','--max-email-research','0','--max-email-drafts','0','--current-hiring-only'],cwd=OUTREACH,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+    result=subprocess.run([str(OUTREACH/'.venv/bin/python'),'main.py','build-track-2-daily-plan','--workspace','workspace','--max-companies','10','--max-linkedin-invites','15','--max-email-research','0','--max-email-drafts','0','--current-hiring-only'],cwd=OUTREACH,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
     (directory/'outreach-plan.log').write_text(result.stdout);stages['outreach_plan_returncode']=result.returncode
     paths=re.findall(r'Artifact: (.+\.json)',result.stdout)
     if not paths:
         atomic_json(directory/'combined-state.json',{'run_id':a.run_id,'status':'outreach_plan_failed','stages':stages});return 2
     plan_path=Path(paths[-1]);plan_path=plan_path if plan_path.is_absolute()else OUTREACH/plan_path
+    if not a.offline_preview:stages.update(draft_invites(directory,plan_path,browser['status']=='checked'))
     queue=subprocess.run([str(OUTREACH/'.venv/bin/python'),'main.py','build-resume-outreach-queue','--resume-season-focus','spring_ft_2027','--min-score','0','--limit','10'],cwd=OUTREACH,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     (directory/'posted-queue.log').write_text(queue.stdout);stages['posted_queue_returncode']=queue.returncode
     queue_paths=re.findall(r'Artifact: (.+\.json)',queue.stdout);posted={}

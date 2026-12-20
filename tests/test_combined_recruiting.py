@@ -23,9 +23,11 @@ def test_default_combined_preview_does_not_collect_or_send(tmp_path,monkeypatch)
         return SimpleNamespace(returncode=0,stdout=f'Artifact: {plan}\n')
     monkeypatch.setattr(combined.subprocess,'run',fake)
     monkeypatch.setattr(combined,'build_preview',lambda *a,**kw:{})
+    monkeypatch.setattr(combined,'draft_invites',lambda *a,**kw:{'invite_draft_returncode':0})
     assert combined.main()==0
     assert len(calls)==2
     assert all('--execute'not in c and '--send-linkedin'not in c for c in calls)
+    assert '--max-linkedin-invites' in calls[0] and calls[0][calls[0].index('--max-linkedin-invites')+1]=='15'
     assert json.loads((tmp_path/'discovery/auto/checkpoints/preview/combined-state.json').read_text())['outbound_enabled']is False
 
 def test_relationship_refresh_reads_before_selection_without_send_or_draft_flags(tmp_path, monkeypatch):
@@ -85,6 +87,7 @@ def test_discovery_failure_cannot_be_reported_as_preview_ready(tmp_path,monkeypa
     monkeypatch.setattr(combined,'browser_preflight',lambda *a:{'status':'checked'})
     monkeypatch.setattr(combined,'refresh_relationships',lambda *a:{'status':'checked'})
     monkeypatch.setattr(combined,'execute',lambda *a,**kw:2)
+    monkeypatch.setattr(combined,'BATCH_DIR',tmp_path/'batches')
     monkeypatch.setattr(sys,'argv',['daily','--run-id','partial','--collect'])
     plan=tmp_path/'plan.json';plan.write_text('{"selected":[]}')
     monkeypatch.setattr(combined.subprocess,'run',lambda *a,**kw:SimpleNamespace(returncode=0,stdout=f'Artifact: {plan}\n'))
@@ -136,3 +139,39 @@ def test_failed_news_capture_stays_visible_and_is_not_reused(tmp_path, monkeypat
 def test_no_company_input_means_no_review(tmp_path, monkeypatch):
     codes, calls = _company_commands(tmp_path, monkeypatch, 1, metrics=False)
     assert codes == {'company_news_returncode': 1} and len(calls) == 1
+
+
+def _draft(tmp_path, monkeypatch, run_line=True, browser_ok=True):
+    calls = []
+    def execute(command, **kwargs):
+        calls.append(command)
+        assert kwargs['cwd'] == combined.OUTREACH
+        if 'run-track-2-daily-plan' in command and run_line:
+            kwargs['log_path'].write_text('Run artifact: artifacts/run.json\n')
+        return 0
+    monkeypatch.setattr(combined, 'execute', execute)
+    codes = combined.draft_invites(tmp_path, tmp_path / 'plan.json', browser_ok, batch_dir=tmp_path / 'batches')
+    return codes, calls
+
+def test_nightly_drafts_invites_but_never_sends(tmp_path, monkeypatch):
+    codes, calls = _draft(tmp_path, monkeypatch)
+    assert codes == {'invite_draft_returncode': 0, 'invite_batch_returncode': 0}
+    draft, batch = calls
+    assert '--execute' in draft and '--live-linkedin' in draft
+    assert not any('send' in str(flag) for flag in draft)
+    assert draft[draft.index('--daily-plan-artifact') + 1].endswith('plan.json')
+    assert 'build-invite-batch' in batch and batch[batch.index('--run-artifact') + 1] == 'artifacts/run.json'
+
+def test_missing_run_artifact_is_a_failed_batch(tmp_path, monkeypatch):
+    codes, calls = _draft(tmp_path, monkeypatch, run_line=False)
+    assert codes['invite_batch_returncode'] == 1 and len(calls) == 1
+
+def test_browser_failure_records_failed_batch_without_overwriting(tmp_path, monkeypatch):
+    import json
+    codes, calls = _draft(tmp_path, monkeypatch, browser_ok=False)
+    assert calls == [] and codes == {'invite_draft_returncode': 1}
+    path = next((tmp_path / 'batches').glob('*.json'))
+    assert json.loads(path.read_text())['phase_status'] == 'failed'
+    path.write_text('{"kept": true}')
+    _draft(tmp_path, monkeypatch, browser_ok=False)
+    assert json.loads(path.read_text()) == {'kept': True}

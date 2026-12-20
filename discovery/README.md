@@ -373,6 +373,28 @@ Each source shows a status and count: `ok`, `gaps` (ran, but part of it failed),
 days; 12twenty allows 4, then 5 after January 22), `not run`, or `FAILED`. An unreadable source is reported
 as unknown, never as zero. Run it after the nightly run; it is not scheduled yet.
 
+### Invite batch and the execute step (two-step run)
+
+The nightly run (`run_recruiting_daily.py`) plans up to 15 invites and drafts them with Outreach
+`run-track-2-daily-plan --execute --live-linkedin` (never `--send-linkedin`), then writes
+`../job_search/outreach_batches/YYYY-MM-DD.json` via `build-invite-batch`. If the browser preflight fails,
+it records a failed batch for the day (without overwriting one already drafted). `--offline-preview`
+leaves batches alone.
+
+The daily report lists apply-list roles (`- [ ] job <id>`) and drafted invites (`- [ ] invite I01`, with the
+note quoted) as tick boxes. The invite batch is stale the day after it was drafted. Rebuilding the report
+keeps ticks. After ticking:
+
+```bash
+venv/bin/python discovery/scripts/run_recruiting_execute.py            # dry run for today's report
+venv/bin/python discovery/scripts/run_recruiting_execute.py --execute  # on the Mac: generate and send
+```
+
+Ticked jobs go to `jobs.py generate --id ... --resume-only --budget-mode` (default model). Ticked invites go
+to Outreach `execute-invite-batch`, which sends each through the reviewed LinkedIn approval path: at most
+15 invites a day and 3 per company, counting invites already sent today; changed drafts are skipped and an
+unknown delivery stops the run. A summary is written to `YYYY-MM-DD-execute.json` next to the report.
+
 ### Startup apply pipeline
 
 Current cross-source work and known gaps are maintained in the root
