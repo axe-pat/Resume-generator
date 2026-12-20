@@ -824,6 +824,10 @@ python discovery/scripts/sync_applied_pdfs.py
 # Safely preview one reviewed applied/closed outcome before committing it
 python discovery/scripts/transition_application.py --id 1949 --status applied --dry-run --json
 
+# Backfill "generated resume = applied" (rule of 2026-12-19). Dry run unless --apply.
+# Marks manifest roles plus leftover `generated` rows, adds missing roles, skips "hold" ids.
+python discovery/scripts/backfill_applied_from_resumes.py --manifest <manifest.json>
+
 # Rebuild the single live apply inbox from jobs.xlsx
 python discovery/scripts/refresh_current_apply_queue.py
 

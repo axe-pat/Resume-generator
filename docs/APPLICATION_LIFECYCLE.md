@@ -58,3 +58,18 @@ The private operator companion may add the hidden
 `--external-operator-lock` flag only while it retains the shared operator lock
 for the child process. The command verifies that an external owner really holds
 that lock; direct callers must omit the flag and let the command acquire it.
+
+## Backfill under "generated resume = applied" (2026-12-19)
+
+Akshat's tracker rule since 2026-12-19: a job with a generated resume counts as
+applied. `discovery/scripts/backfill_applied_from_resumes.py` applies that rule
+in bulk from a reviewed JSON manifest. It is run by hand only; nightly and queue
+refresh still never infer `applied` from a PDF.
+
+- Live-queue jobs go through the transition command above. Other rows get a
+  tracker-only update, and manifest roles with no row are added (`source=manual`).
+- `date_applied` is the resume date, not a confirmed submission date. Every
+  changed row carries a `[backfill]` note with the resume path.
+- Ids in the manifest's `hold` map, terminal statuses other than `applied`, and
+  `generated` rows with no resume file are left unchanged.
+- It is a dry run unless `--apply` is passed, and a rerun makes no further changes.

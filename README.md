@@ -379,6 +379,9 @@ venv/bin/python discovery/scripts/transition_application.py \
 venv/bin/python discovery/scripts/transition_application.py \
   --id 42 --status applied --confirm "APPLY 42" --json
 
+# Backfill "generated resume = applied" from a reviewed manifest (dry run; add --apply to write)
+venv/bin/python discovery/scripts/backfill_applied_from_resumes.py --manifest <manifest.json>
+
 # Close a live queue role without applying
 venv/bin/python discovery/scripts/transition_application.py \
   --id 55 --status not-applied --confirm "CLOSE 55" --json
