@@ -168,3 +168,24 @@ def test_real_failures_stay_failed(tmp_path):
     assert source_metric('linkedin', {'returncode': 2}, tmp_path)['status'] == 'failed'
     assert source_metric('jobspy', {'returncode': 1}, tmp_path)['status'] == 'failed'
     assert source_metric('handshake', {'returncode': 0}, tmp_path)['status'] == 'ran'
+
+
+def _jobspy_manifest(tmp_path, statuses):
+    import json
+    (tmp_path / 'jobspy-checkpoints').mkdir()
+    (tmp_path / 'jobspy-checkpoints' / 'manifest.json').write_text(json.dumps(
+        {'queries': [{'status': s} for s in statuses]}))
+
+
+def test_jobspy_timeouts_surface_even_when_wrapper_exits_zero(tmp_path):
+    from discovery.scripts.run_bounded_discovery import source_metric
+    _jobspy_manifest(tmp_path, ['timed_out', 'completed', 'timed_out'])
+    row = source_metric('jobspy', {'returncode': 0}, tmp_path)
+    assert row == {'status': 'ran', 'returncode': 0, 'gaps': True,
+                   'queries_completed': 1, 'queries_incomplete': 2}
+
+
+def test_jobspy_with_no_completed_query_is_failed(tmp_path):
+    from discovery.scripts.run_bounded_discovery import source_metric
+    _jobspy_manifest(tmp_path, ['timed_out', 'timed_out', 'timed_out'])
+    assert source_metric('jobspy', {'returncode': 0}, tmp_path)['status'] == 'failed'

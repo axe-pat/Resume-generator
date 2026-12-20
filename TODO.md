@@ -65,10 +65,10 @@ below are historical and must not be triggered automatically.
 
 ## Discovery repairs — pending, not implemented by the health pass
 
-- [ ] **LA startups:** fix the startup title gate that admits `Product Manager
+- [x] **LA startups (Dec 19, `215532f`):** fix the startup title gate that admits `Product Manager
   Intern` but rejects `Product Management Intern`, even with Spring 2027 in the
   title. Check relevant operations, growth and AI automation internship titles.
-- [ ] Add Built In LA's internship/part-time and relevant functional feeds;
+- [x] (Dec 19: internships + operations entry-level feeds added; live parse validation still pending) Add Built In LA's internship/part-time and relevant functional feeds;
   current startup seeds only search product pages. Validate parsing and full-JD
   retrieval with source-level examined/rejected/failed counts.
 - [ ] Validate YC LA jobs/company coverage; the December 10 pass kept zero YC
@@ -79,7 +79,7 @@ below are historical and must not be triggered automatically.
 - [ ] Automatically reuse remaining JD/time capacity for deferred LinkedIn
   cards after all query lanes have run. Keep the shared cap; do not silently
   present budget-deferred cards as assessed or increase limits without review.
-- [ ] Make JobSpy query timeouts propagate into source/parent health even when
+- [x] (Dec 19) Make JobSpy query timeouts propagate into source/parent health even when
   the wrapper exits zero. All three December 10 queries timed out.
 - [ ] Fix Handshake missing-pay handling: paid/stipend evidence must not become
   an unpaid rejection solely because no hourly rate was parsed. Check actual

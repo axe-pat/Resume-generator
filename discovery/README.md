@@ -19,6 +19,13 @@ feeds, the only internship feed in the startup sources. `yc_los_angeles`
 crawls at least 50 companies (its served directory size) via the new
 per-source `company_limit`, instead of the run-wide `--limit-companies` cap.
 
+December 19 health reporting: a JobSpy run that exits 0 but has queries in its
+checkpoint manifest that did not complete now reports `gaps` with
+`queries_completed`/`queries_incomplete` (and `failed` when none completed).
+Lane C pay: stipends, monthly/weekly/annual amounts and "paid internship"
+wording count as pay evidence without an hourly rate; explicit unpaid wording
+still blocks them, and no pay evidence at all still goes to pay review.
+
 December 18 closeout corrections: an explicit requirement to hold an engineering
 degree by May 2027 establishes 2027 cohort eligibility. A standalone Handshake
 `Paid` compensation field qualifies campus work without inventing an hourly rate;

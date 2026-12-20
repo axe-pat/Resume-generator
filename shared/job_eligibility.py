@@ -1066,6 +1066,18 @@ def evaluate_lane_c(
             r"\b(?:unpaid|without\s+(?:pay|compensation)|volunteer\s+only)\b", combined_pay, re.I
         ):
             return True, "Lane C keep — posting explicitly states Paid; hourly rate is undisclosed", None, None
+        # Stipends, monthly/annual pay and "paid internship" wording are pay
+        # evidence even though no hourly figure parses.
+        unpaid = re.search(r"\b(?:unpaid|without\s+(?:pay|compensation)|volunteer\s+only|no\s+compensation)\b", combined_pay, re.I)
+        other_pay = re.search(
+            r"\bstipend\b|"
+            r"\$\s?\d[\d,]*(?:\.\d+)?\s*(?:/|per\s+)\s*(?:month|mo|week|wk|semester|term|year|yr|annum)\b|"
+            r"\b(?:monthly|weekly|annual)\s+(?:pay|salary|compensation)\b|"
+            r"\bpaid\s+(?:internship|position|role|opportunity)\b|"
+            r"\bthis\s+(?:internship|position|role)\s+is\s+paid\b",
+            combined_pay, re.I)
+        if other_pay and not unpaid:
+            return True, f"Lane C keep — pay stated without an hourly rate ({other_pay.group(0).strip()})", None, None
         return False, "Lane C pay review — hourly pay rate is not stated", None, None
     if low <= 0:
         return False, "Lane C reject — role does not state positive hourly compensation", low, high

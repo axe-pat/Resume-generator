@@ -142,6 +142,18 @@ def source_metric(name, row, run_directory):
     and expose the gap counts.
     """
     code = row.get('returncode')
+    if code == 0 and name == 'jobspy':
+        # The JobSpy wrapper exits 0 even when queries hit their hard timeout;
+        # the per-query checkpoint manifest is the truth.
+        try:
+            manifest = json.loads((Path(run_directory) / 'jobspy-checkpoints' / 'manifest.json').read_text())
+        except (OSError, ValueError):
+            manifest = {}
+        queries = manifest.get('queries') or []
+        completed = sum(q.get('status') == 'completed' for q in queries)
+        if queries and completed < len(queries):
+            return {'status': 'ran' if completed else 'failed', 'returncode': code, 'gaps': True,
+                    'queries_completed': completed, 'queries_incomplete': len(queries) - completed}
     if code == 0:
         return {'status': 'ran', 'returncode': code}
     if name == 'linkedin' and code == 2:

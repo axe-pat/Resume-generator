@@ -50,3 +50,28 @@ def test_yc_la_crawl_is_not_capped_by_the_run_limit(monkeypatch):
 def test_sales_style_growth_titles_stay_rejected():
     assert not sap._is_target_startup_role("Business Growth Intern")
     assert not sap._is_target_startup_role("Sales Growth Intern")
+
+
+@pytest.mark.parametrize("pay", [
+    "Monthly stipend provided",
+    "Compensation: $2,500 per month",
+    "$3,000/month",
+    "This is a paid internship.",
+])
+def test_non_hourly_pay_is_not_treated_as_unpaid(pay):
+    from shared.job_eligibility import evaluate_lane_c
+    keep, reason, low, high = evaluate_lane_c("Student Assistant", "Duties include research.", pay)
+    assert keep, reason
+    assert low is None and high is None
+
+
+def test_unpaid_wording_still_blocks_stipend_fallback():
+    from shared.job_eligibility import evaluate_lane_c
+    keep, _, _, _ = evaluate_lane_c("Volunteer Assistant", "Unpaid role. A stipend is not provided.", "")
+    assert not keep
+
+
+def test_no_pay_evidence_still_goes_to_review():
+    from shared.job_eligibility import evaluate_lane_c
+    keep, reason, _, _ = evaluate_lane_c("Student Assistant", "Duties include filing.", "")
+    assert not keep and "pay review" in reason
