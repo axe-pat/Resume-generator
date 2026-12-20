@@ -37,7 +37,7 @@ if str(ROOT) not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-# The repository tracker must win over the unrelated discovery/auto/jobs.py module.
+# Keep the repository root first so `jobs` is always the tracker module.
 sys.path.insert(0, str(ROOT))
 import jobs  # noqa: E402
 from scorer import DEFAULT_MODEL, score_batch  # noqa: E402
