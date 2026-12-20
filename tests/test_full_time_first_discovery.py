@@ -110,12 +110,15 @@ def test_handshake_reads_relevant_internships_before_deciding_term():
 
 
 def test_startup_active_sources_do_not_request_internship_feeds():
+    """Full-time first, with one exception since Dec 19, 2026: the Spring 2027
+    LA lane reads Built In LA's internship feed. No other source may."""
     from discovery.auto import startup_apply_pipeline as startup
 
     assert "intern" not in startup.A16Z_FALLBACK_SEARCH_TERMS
     assert all(
         "internship" not in url.casefold()
         for source in startup.SOURCE_REGISTRY
+        if source.source_id != "builtin_la_job_lists"
         for url in source.seed_urls
     )
 

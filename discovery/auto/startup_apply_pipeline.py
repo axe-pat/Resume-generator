@@ -74,6 +74,16 @@ USER_AGENT = (
 
 _TARGET_ROLE_PATTERNS = [
     re.compile(r"\b(?:associate\s+)?product\s+manager\b", re.I),
+    re.compile(r"\bproduct\s+management\b", re.I),
+    # Spring 2027 scope also covers growth, operations, analytics and AI
+    # roles. These stay narrow (intern/analyst/associate) because every
+    # candidate must still pass the early-career gate.
+    # "Business/Sales Growth" titles are sales roles and stay out.
+    re.compile(r"(?<!business )(?<!sales )\bgrowth\s+(?:intern|internship|analyst|associate)\b", re.I),
+    re.compile(r"\b(?:operations|ops)\s+(?:intern|internship)\b", re.I),
+    re.compile(r"\b(?:business|product|strategy)\s+analyst\b", re.I),
+    re.compile(r"\banalytics\s+(?:intern|internship)\b", re.I),
+    re.compile(r"\bai\s+(?:automation|operations|product|strategy)\b", re.I),
     re.compile(r"\bapm\b", re.I),
     re.compile(r"\bproduct\s+ops?\b", re.I),
     re.compile(r"\bproduct\s+operations\b", re.I),
@@ -138,6 +148,8 @@ class StartupApplySourceDefinition:
     source_tag: str
     adapter: str
     seed_urls: tuple[str, ...]
+    # Per-source floor on companies crawled; 0 uses the run-wide limit.
+    company_limit: int = 0
 
 
 @dataclass(frozen=True)
@@ -215,6 +227,9 @@ SOURCE_REGISTRY = [
         source_tag="yc_startup_jobs",
         adapter="yc_company_directory",
         seed_urls=("https://www.ycombinator.com/companies/location/los-angeles",),
+        # The served directory page lists about 50 of LA's YC companies.
+        # LA is the Spring priority, so crawl all of them, not the run-wide cap.
+        company_limit=50,
     ),
     StartupApplySourceDefinition(
         source_id="builtin_la_job_lists",
@@ -224,6 +239,8 @@ SOURCE_REGISTRY = [
         seed_urls=(
             "https://www.builtinla.com/jobs/product/entry-level",
             "https://www.builtinla.com/jobs/product",
+            "https://www.builtinla.com/jobs/internships",
+            "https://www.builtinla.com/jobs/operations/entry-level",
         ),
     ),
     StartupApplySourceDefinition(
@@ -1392,12 +1409,13 @@ def _discover_startup_jobs(
             continue
         if verbose:
             print(f"  Discovering source: {source.label}")
+        source_limit = max(limit_companies, source.company_limit)
         if source.adapter == "yc_company_directory":
-            discovered = _discover_yc_source_jobs(source, limit_companies=limit_companies)
+            discovered = _discover_yc_source_jobs(source, limit_companies=source_limit)
         elif source.adapter == "builtin_companies":
-            discovered = _discover_builtin_source_jobs(source, limit_companies=limit_companies)
+            discovered = _discover_builtin_source_jobs(source, limit_companies=source_limit)
         elif source.adapter == "builtin_job_lists":
-            discovered = _discover_builtin_job_list_source_jobs(source, _limit_companies=limit_companies)
+            discovered = _discover_builtin_job_list_source_jobs(source, _limit_companies=source_limit)
         elif source.adapter == "a16z_job_board":
             discovered = _discover_a16z_source_jobs(source, limit_pages=limit_companies)
         else:

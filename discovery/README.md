@@ -10,6 +10,15 @@ that exits 2 with `finished_with_gaps` and saved descriptions now reports
 Cards whose description was never fetched are not added to the dedupe baseline,
 so they are retried automatically while still inside the lookback window.
 
+December 19 Spring 2027 startup coverage: the startup title gate now admits
+"Product Management" titles plus growth, operations, analytics and AI roles at
+intern/analyst/associate level (sales, marketing, finance and "Business/Sales
+Growth" titles stay out; every candidate still needs an early-career signal).
+Built In LA adds the `/jobs/internships` and `/jobs/operations/entry-level`
+feeds, the only internship feed in the startup sources. `yc_los_angeles`
+crawls at least 50 companies (its served directory size) via the new
+per-source `company_limit`, instead of the run-wide `--limit-companies` cap.
+
 December 18 closeout corrections: an explicit requirement to hold an engineering
 degree by May 2027 establishes 2027 cohort eligibility. A standalone Handshake
 `Paid` compensation field qualifies campus work without inventing an hourly rate;
