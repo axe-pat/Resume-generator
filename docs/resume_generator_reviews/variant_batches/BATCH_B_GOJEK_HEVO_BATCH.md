@@ -110,6 +110,7 @@ to hold it; no other recommended sibling carries those partner types.
 | `pm/g-supply/ecosystem-gtm` | **retire** | `$110M+` is context, “driver recruitment couldn't fix” is not needed, and the sentence is denser without adding a distinct criterion. |
 | `pm/g-supply/partner-taxonomy` | **retain, priority 4** | Distinct partner-taxonomy proof for ecosystem and partner-platform roles. |
 | `pm/g-supply/platform-led` | **replace** | Slate 1 Pareto-adds the operating model and explicit bespoke-build before-state while preserving ownership and outcomes. |
+| `pm/g-supply/launch-onboarding` | **retain** | User-approved APM/generalist variant that restores launch and partner-onboarding ownership while preserving the four-hour capacity and reliability-weighted matching mechanism. |
 | `canonical-v4/g-supply/ecosystem-GTM` | **retire** | Same dominated `$110M+`/driver-recruitment spine as the live sibling. |
 | `canonical-v4/g-supply/API-launch` | **replace** | Slate 2 is the same contract claim with less activity framing and stronger before-state. |
 | `canonical-v4/g-supply/platform-led` | **replace** | Slate 1 adds the partner operating model and the displaced bespoke builds. |

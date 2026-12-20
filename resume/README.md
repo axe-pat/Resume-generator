@@ -23,7 +23,7 @@ resume/
                                         only bullets scoring below 8.0; all others verbatim
 ```
 
-Architecture contracts being validated before live-runner integration:
+Assembly components and review tooling used alongside the live runtime:
 
 - `shared/resume_profiles.py` — deterministic assembly adapter. It consumes the
   existing Step 0 taxonomy and owns company counts, summary/title mode, Skills rows,
@@ -67,8 +67,18 @@ Architecture contracts being validated before live-runner integration:
   prompts and gates are unchanged; Anthropic remains the default, while Cursor
   can route basic stages to Auto and hard semantic stages to non-Fast Grok 4.6 High.
 
-These files are not yet wired into `freeform_runner.py`; until that integration lands,
-the live prompt contracts described below remain authoritative.
+The opt-in V2 runtime is integrated into `freeform_runner.py`; legacy remains the
+default. Use `RESUME_GENERATOR_MODE=v2` and set `RESUME_V2_SUMMARY_SELECTOR=apply`
+and `RESUME_V2_SKILLS_SELECTOR=apply` for the current reviewed selection path.
+The older workflow described below remains available through legacy mode. Review
+tools do not automatically promote their output into the selectable bank.
+
+V2 product-profile routing uses positive Step 0 job requirements to identify data
+platform roles. Candidate gaps and positioning narratives cannot supply that
+subtype: for example, a general Verkada PM role stays `product-general` even when
+the candidate's prior work includes data infrastructure. Genuine data-platform
+requirements still select the specialized profile. Regression coverage lives in
+`tests/test_resume_architecture.py`.
 
 ---
 

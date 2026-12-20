@@ -1,5 +1,32 @@
 # Discovery Layer
 
+December 18 closeout corrections: an explicit requirement to hold an engineering
+degree by May 2027 establishes 2027 cohort eligibility. A standalone Handshake
+`Paid` compensation field qualifies campus work without inventing an hourly rate;
+unpaid/volunteer wording still blocks this fallback. Work-study eligibility alone
+does not mean work-study funding is mandatory. The saved December 16 closeout
+decisions are separate from the original scoring artifacts so corrections remain
+auditable; source coverage gaps must not be erased by reviewing existing jobs.
+Saved-input review now returns a gap status when a scored artifact still contains
+`Unsure` decisions, rather than treating those assessments as a clean closeout.
+
+## December 16 timeout recovery
+
+The unattended Mac run was interrupted by sleep. On macOS the bounded controller
+now holds a process-scoped `caffeinate -i` assertion and releases it when it exits.
+This prevents idle sleep; it cannot override a closed lid, forced sleep or power
+loss. LinkedIn publishes saved-JD scoring input at every state checkpoint, and
+review can rebuild that input from saved query outcomes after forced termination.
+A successful empty report is not evidence of successful collection.
+
+Use `--resume --renew-budget --run-id <original-id> --window 7d --minutes 90`
+for explicitly bounded recovery. Ordinary `--resume` keeps the old deadline.
+Renewed recovery scores saved JDs first, then resumes collection and final review;
+completed queries are reused and failed retrievals may retry. Recovery review
+artifacts participate in publication alongside final review artifacts. Back up
+the previous attempt's state before restarting. This does not raise JD limits
+or enable a paid model fallback.
+
 December 10 result review: full-time degree-completion wording such as
 "complete your current degree by the Spring of 2027" now establishes the 2027
 cohort. It is not treated as an undated graduate role. The check requires degree

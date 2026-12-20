@@ -287,13 +287,11 @@ NOTE: $110M+ is the platform's annual revenue scale. Use it as scale context in 
 
 [supply-diagnosis]  ← BEST for marketplace, platform, or supply-chain roles
 "Diagnosed peak-hour supply gaps as Gojek's marketplace growth constraint; designed integration requirements for an external fleet API that enabling 18% supply growth and cutting pickup ETAs by 1.5 minutes."
-
 [API-launch]  ← BEST for technical PM or developer-platform roles  [CONTEXT-FIRST]
 "Expanded Gojek's marketplace supply by onboarding commercial fleet operators; designed a standardized API contract and partner validation workflow for Singapore and Bali, enabling 18% supply growth and cutting pickup ETAs by 1.5 minutes."
 
 [problem-diagnosis]
 "Diagnosed supply shortages as a platform extensibility gap; defined integration requirements to onboard external fleet partners, enabling 18% supply growth and cutting pickup ETAs by 1.5 minutes."
-
 [ecosystem-GTM]  ← USE THIS when scale of platform context strengthens the story  [DIAGNOSTIC]
 "Surfaced peak-hour supply shortfalls on Gojek's $110M+ marketplace that driver recruitment couldn't fix; designed a standardized API contract and partner validation workflow for commercial operators, growing supply 18% across Singapore and Bali and cutting ETAs by 1.5 minutes."
 
@@ -302,6 +300,8 @@ NOTE: $110M+ is the platform's annual revenue scale. Use it as scale context in 
 
 [platform-led]  ← Led/ownership focus — best for product ownership or platform PM roles  [CONTEXT-FIRST]
 "Led Gojek's fleet integration platform from product definition to launch; designed a standardized API contract and partner validation workflow for commercial operators across Singapore and Bali, enabling 18% supply growth and cutting pickup ETAs by 1.5 minutes."
+[launch-onboarding]  ← BEST for APM, generalist PM, or partner-product roles  [ACTION]
+"Launched Gojek's external-fleet integration platform across Singapore and Bali; redesigned onboarding around four-hour capacity commitments, weighting matches by partner reliability to increase corridor supply 18% and cut pickup ETAs by 1.5 minutes."
 
 ─── STORY G-PRICING: Cost-Tiered Ride Tier / WTP Research ─────────────────────
 Core facts: 9% conversion lift, $3.2M incremental revenue, 20+ customer interviews,

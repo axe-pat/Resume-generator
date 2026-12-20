@@ -28,6 +28,28 @@ def test_deadline_kills_child(tmp_path):
     code=runner.execute([sys.executable,'-c','import time; time.sleep(30)'],deadline=start+.15,log_path=tmp_path/'log')
     assert code==124 and time.time()-start<3
 
+def test_explicit_recovery_renews_expired_parent_budget(tmp_path, monkeypatch):
+    import time
+    runner.atomic_json(tmp_path/'state.json', {'stages':{},'deadline_epoch':0})
+    monkeypatch.setattr(runner,'execute',lambda *a,**kw:0)
+    state=runner.supervise([],directory=tmp_path,minutes=1,resume=True,renew_budget=True)
+    assert state['deadline_epoch']>time.time() and state['status']=='finished'
+
+def test_sleep_guard_is_scoped_to_the_controller(monkeypatch):
+    commands=[]
+    class Guard:
+        stopped=False
+        def poll(self): return None
+        def terminate(self): self.stopped=True
+        def wait(self,timeout): pass
+    guard=Guard()
+    monkeypatch.setattr(runner.sys,'platform','darwin')
+    monkeypatch.setattr(runner.shutil,'which',lambda name:'/usr/bin/caffeinate')
+    monkeypatch.setattr(runner.subprocess,'Popen',lambda command,**kw:commands.append(command) or guard)
+    with runner.prevent_idle_sleep() as active:
+        assert active and not guard.stopped
+    assert commands[0][1:3]==['-i','-w'] and guard.stopped
+
 def test_resume_preserves_deadline_and_refreshes_downstream(tmp_path, monkeypatch):
     calls=[]
     monkeypatch.setattr(runner,'execute',lambda command,**kw: calls.append(command[0]) or 0)

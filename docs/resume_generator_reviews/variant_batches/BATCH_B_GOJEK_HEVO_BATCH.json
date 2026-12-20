@@ -44,6 +44,7 @@
         {"stable_id": "pm/g-supply/ecosystem-gtm", "verdict": "retire", "replacement_id": null},
         {"stable_id": "pm/g-supply/partner-taxonomy", "verdict": "retain", "replacement_id": "pm/g-supply/partner-taxonomy"},
         {"stable_id": "pm/g-supply/platform-led", "verdict": "replace", "replacement_id": "G-SUPPLY-canonical-operating-model"},
+        {"stable_id": "pm/g-supply/launch-onboarding", "verdict": "retain", "replacement_id": "pm/g-supply/launch-onboarding"},
         {"stable_id": "canonical-v4/g-supply/ecosystem-GTM", "verdict": "retire", "replacement_id": null},
         {"stable_id": "canonical-v4/g-supply/API-launch", "verdict": "replace", "replacement_id": "G-SUPPLY-C2-contract-design"},
         {"stable_id": "canonical-v4/g-supply/platform-led", "verdict": "replace", "replacement_id": "G-SUPPLY-canonical-operating-model"},

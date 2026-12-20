@@ -209,6 +209,57 @@ def test_product_ldp_corrects_a_nonpm_step0_route_to_product_identity():
     assert "product-function" in result.reason
 
 
+@pytest.mark.parametrize(
+    ("role_title", "role_family", "nonpm_subtype"),
+    [
+        ("MBA Full-Time Hire - Product", "pm", ""),
+        ("Product Manager", "pm", ""),
+        ("Product Leadership Development Program", "ops-execution", "bizops-sando"),
+    ],
+)
+def test_product_job_does_not_inherit_candidate_data_platform_background(
+    role_title, role_family, nonpm_subtype
+):
+    result = resolve_profile(
+        strategy={
+            "role_title": role_title,
+            "role_family": role_family,
+            "nonpm_subtype": nonpm_subtype,
+            "archetype": "enterprise_pm",
+            "archetype_reasoning": "Own pricing, GTM and customer-led product delivery.",
+            "top_signals": ["pricing ownership", "enterprise GTM", "customer discovery"],
+            "gaps": ["No physical security experience; candidate has software/data infrastructure experience."],
+            "positioning_narrative": "Use prior data platform work as evidence of technical credibility.",
+        }
+    )
+    assert result.profile_id == "product-general"
+    assert result.needs_review is False
+
+
+@pytest.mark.parametrize(
+    ("role_title", "role_family", "nonpm_subtype"),
+    [
+        ("MBA Product Hire", "pm", ""),
+        ("Product Leadership Development Program", "ops-execution", "bizops-sando"),
+    ],
+)
+def test_actual_data_platform_job_keeps_its_specialized_profile(
+    role_title, role_family, nonpm_subtype
+):
+    result = resolve_profile(
+        strategy={
+            "role_title": role_title,
+            "role_family": role_family,
+            "nonpm_subtype": nonpm_subtype,
+            "archetype": "enterprise_pm",
+            "top_signals": ["Own the enterprise data platform roadmap", "database customer needs"],
+            "gaps": ["No direct hardware experience"],
+        }
+    )
+    assert result.profile_id == "product-data-platform"
+    assert result.needs_review is False
+
+
 def test_build_heavy_ai_automation_routes_to_deployed_systems():
     result = resolve_profile(
         strategy={

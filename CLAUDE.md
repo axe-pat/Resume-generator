@@ -24,6 +24,16 @@ If you rename, move, or delete a file, find and update every README that referen
 
 ---
 
+## Resume rebuild + hand-built resumes (Nov-Dec 2026): START HERE for resume work
+
+Before any resume, bullet, variant or cover-letter work, read
+`docs/resume_generator_reviews/variant_rebuild_2026-11/RESUME_WORK_HANDOFF_2026-12.md`. It covers the bullet rebuild
+method (Gojek done, Hevo Story 1 done and Stories 2-3 next, then Intuit/FlairX/Optum/Fluo), the hand-built resume process used for the
+Nov 2026 applications, the generator fixes still owed, and the facts that are still open. Do not ask the user to
+re-explain the method. Do not print "Marshall Leadership Fellow" until the user confirms it (see that file, 3.4).
+
+---
+
 ## Code change rules
 
 - **Never change DEFAULT_MODEL** in scorer.py, freeform_runner.py, or cl_pipeline.py without confirming with the user. Model choices have significant cost implications.

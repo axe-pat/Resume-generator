@@ -1324,6 +1324,16 @@ def resolve_profile(
         )
 
     combined = _strategy_text(strategy).lower()
+    # Candidate background and gaps are useful selection context, but they do
+    # not establish that the target product is a data platform. A general PM
+    # job must not inherit that subtype from the candidate's prior employers.
+    product_requirements = _strategy_text(
+        {
+            key: value
+            for key, value in strategy.items()
+            if key not in {"gaps", "positioning_narrative"}
+        }
+    ).lower()
 
     nonpm_subtype = str(strategy.get("nonpm_subtype") or "").strip().lower()
     role_family = str(strategy.get("role_family") or "").strip().lower()
@@ -1347,7 +1357,7 @@ def resolve_profile(
         if archetype == "ai_pm":
             profile_id = "product-ai-zero-to-one"
         elif archetype in {"platform_pm", "enterprise_pm", "technical_pm"} and _contains(
-            combined,
+            product_requirements,
             (r"data platform", r"data infrastructure", r"analytics platform", r"database"),
         ):
             profile_id = "product-data-platform"
@@ -1495,7 +1505,8 @@ def resolve_profile(
         if archetype == "ai_pm":
             profile_id = "product-ai-zero-to-one"
         elif archetype in {"platform_pm", "enterprise_pm", "technical_pm"} and _contains(
-            combined, (r"data platform", r"data infrastructure", r"analytics platform", r"database")
+            product_requirements,
+            (r"data platform", r"data infrastructure", r"analytics platform", r"database"),
         ):
             profile_id = "product-data-platform"
         else:

@@ -13,11 +13,27 @@ import sys
 import time
 import re
 import tempfile
+from contextlib import contextmanager
+import shutil
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = ROOT / 'venv/bin/python'
 sys.path.insert(0, str(ROOT))
 from shared.discovery_browser_tabs import REGISTRY_ENV, cleanup_owned_tabs
+
+@contextmanager
+def prevent_idle_sleep():
+    """Keep an unattended Mac awake only for this controller's lifetime."""
+    executable = shutil.which('caffeinate') if sys.platform == 'darwin' else None
+    guard = subprocess.Popen([executable, '-i', '-w', str(os.getpid())],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL) if executable else None
+    try:
+        yield guard is not None
+    finally:
+        if guard is not None and guard.poll() is None:
+            guard.terminate()
+            guard.wait(timeout=5)
 
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,8 +70,9 @@ def execute(command, *, deadline, log_path, cwd=None, env=None):
 
 def publication_scores(directory):
     """Keep results from earlier successful attempts of this same run on resume."""
-    log = directory / 'review.log'
-    paths = re.findall(r'^Scored artifact: (.+)$', log.read_text(), re.M) if log.exists() else []
+    paths = []
+    for log in sorted(directory.glob('review*.log')):
+        paths.extend(re.findall(r'^Scored artifact: (.+)$', log.read_text(), re.M))
     jobs = {}
     used = []
     for name in dict.fromkeys(paths):
@@ -72,14 +89,14 @@ def publication_scores(directory):
     return target
 
 
-def supervise(stages, *, directory, minutes, resume=False):
+def supervise(stages, *, directory, minutes, resume=False, renew_budget=False):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / 'state.json'
     state = json.loads(path.read_text()) if resume and path.exists() else {'stages': {}}
     signature = hashlib.sha256((ROOT/'shared/discovery_search_policy.py').read_bytes()).hexdigest()
     policy_changed = state.get('policy_signature') not in {None, signature}
     state['policy_signature'] = signature
-    finish = state.get('deadline_epoch', time.time()+minutes*60) if resume else time.time()+minutes*60
+    finish = state.get('deadline_epoch', time.time()+minutes*60) if resume and not renew_budget else time.time()+minutes*60
     reserve = min(60, minutes*60*.15)
     state.update(status='running', deadline_epoch=finish)
     state.pop('completed_at',None)
@@ -123,6 +140,7 @@ def main():
     p.add_argument('--exclude-artifact', action='append', type=Path, default=[], help='Previously reviewed jobs/cards to exclude before LinkedIn JD collection.')
     p.add_argument('--run-id', default=datetime.now().strftime('%Y%m%d-%H%M%S'))
     p.add_argument('--resume', action='store_true')
+    p.add_argument('--renew-budget', action='store_true', help='With --resume, explicitly grant a fresh bounded recovery budget.')
     p.add_argument('--minutes', type=float, help='Parent-supplied remaining discovery budget.')
     p.add_argument('--saved-only', action='store_true', help='Publish saved inputs without new source calls.')
     p.add_argument('--include-twelvetwenty',action='store_true',help='Opt in to the repeatedly blocked campus portal.')
@@ -130,6 +148,8 @@ def main():
     for source in ['linkedin','handshake','jobspy','startup-apply']:
         p.add_argument('--skip-'+source,action='store_true')
     args = p.parse_args()
+    if args.renew_budget and not args.resume:
+        p.error('--renew-budget requires --resume')
     if args.legacy_linkedin and (args.lookback_hours is not None or args.exclude_artifact):
         p.error('--lookback-hours and --exclude-artifact require the streamed LinkedIn collector')
     if any(not path.is_file() for path in args.exclude_artifact):
@@ -149,8 +169,13 @@ def main():
         ('startup', [PYTHON,'discovery/auto/startup_apply_pipeline.py','--limit-companies','10','--limit-jobs','15'],180 if weekly else 60),
     ]
     if not args.saved_only:
+        if args.renew_budget:
+            stages.insert(0, ('review-recovered', [PYTHON, 'discovery/scripts/review_run_discovery.py',
+                '--run-dir', run_directory, '--minutes', '3'], 185))
         for name,command,_ in stages:
             if name == 'linkedin':
+                if args.renew_budget:
+                    command.append('--renew-budget')
                 for artifact in args.exclude_artifact:
                     command.extend(['--exclude-artifact',str(artifact.resolve())])
         if args.include_twelvetwenty:
@@ -165,14 +190,16 @@ def main():
     stages=[s for s in stages if s[0]not in skipped and not(s[0]=='handshake-campus'and args.skip_handshake) and not(s[0]=='hydrate'and args.skip_linkedin)]
     lock_path = ROOT/'discovery/auto/checkpoints/.bounded-discovery.lock'
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open('a') as lock:
+    with lock_path.open('a') as lock, prevent_idle_sleep() as awake:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             print('Another bounded discovery run is already active.')
             return 75
+        print('Idle sleep prevention: ' + ('active' if awake else 'unavailable on this host'), flush=True)
         state = supervise(stages, directory=ROOT/'discovery/auto/checkpoints'/args.run_id,
-                          minutes=args.minutes or (90 if weekly else 30), resume=args.resume)
+                          minutes=args.minutes or (90 if weekly else 30), resume=args.resume,
+                          renew_budget=args.renew_budget)
     print(json.dumps(state, indent=2))
     # Compatibility contract consumed by the existing combined nightly runner.
     publication=run_directory/'publish.log'

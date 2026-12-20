@@ -27,6 +27,23 @@ def stage(command, marker, directory, deadline):
     paths=[Path(line[len(marker):].strip())for line in output.splitlines()if line.startswith(marker)]
     return code,paths[-1]if paths and paths[-1].is_file()else None
 
+def checkpoint_score_input(directory, state):
+    """Publish completed JDs independently of the collector's exit handler."""
+    from discovery.auto.linkedin_live import _cards_from_payload, cards_to_jobs
+    from discovery.scripts.audit_discovery_coverage import usable_jd
+    complete = {}
+    for query in state.get('queries', {}).values():
+        for outcome in query.get('outcomes', []):
+            card = outcome.get('card', {})
+            if outcome.get('status') == 'jd_saved' and usable_jd(card):
+                complete[canonical_listing_url(card.get('url', ''))] = card
+    jobs = cards_to_jobs(_cards_from_payload({'cards': list(complete.values())}))
+    atomic_json(directory/'score-input.json', {'jobs': jobs, 'stream_state': str(directory/'stream-state.json')})
+
+def save_state(directory, state):
+    atomic_json(directory/'stream-state.json', state)
+    checkpoint_score_input(directory, state)
+
 def recovered_checkpoint(source):
     """Resume the same saved batch, retaining descriptions fetched before interruption."""
     best=source;count=0
@@ -56,7 +73,7 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
     try:
         for index,term in enumerate(terms):
             q=state['queries'].setdefault(term,{})
-            if q.get('status')in {'reviewed','retrieval_failed'}:continue
+            if q.get('status') == 'reviewed':continue
             if time.time()>=state['deadline']:break
             remaining_queries = max(1, len(terms) - index)
             query_deadline = min(state['deadline'], time.time() + max(20,
@@ -66,7 +83,7 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
                 code,raw=stage(['discovery/auto/linkedin_live.py','--launch-chrome','--extract-only','--count-only','--pages','1','--limit-per-search','25','--allow-jobs-search-fallback','--search',term,'--time',f'r{lookback_hours*3600}'], 'Raw artifact: ',prefix,query_deadline)
                 if not raw:
                     q.update(status='capture_failed',returncode=code)
-                    atomic_json(path,state)
+                    save_state(directory,state)
                     continue
                 q['capture']=str(raw)
                 selection_command=['discovery/scripts/select_linkedin_2027_candidates.py',str(raw),'--exclude-workbook','--require-cohort-signal','--output-dir',str(directory)]
@@ -75,7 +92,7 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
                 code,selected=stage(selection_command,'Selected raw artifact: ',prefix,min(state['deadline'],time.time()+20))
                 if not selected:
                     q.update(status='selection_failed',returncode=code)
-                    atomic_json(path,state)
+                    save_state(directory,state)
                     continue
                 cards=json.loads(selected.read_text()).get('cards',[])
                 q['blocklisted']=[c for c in cards if tracker._is_blocklisted(c.get('company',''),blocklist)]
@@ -87,9 +104,9 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
                 admitted+=len(chosen);q.update(admitted=chosen,budget_deferred=deferred)
                 selected=directory/f'query-{index:02d}-admitted.json'
                 atomic_json(selected,{'cards':chosen,'count':len(chosen)})
-                q['selected']=str(selected);atomic_json(path,state)
+                q['selected']=str(selected);save_state(directory,state)
             selected=Path(q['selected'])
-            if not q.get('admitted'):q['status']='reviewed';atomic_json(path,state);continue
+            if not q.get('admitted'):q['status']='reviewed';save_state(directory,state);continue
             source=recovered_checkpoint(Path(q.get('resume_source')or selected))
             # JD work needs its own allowance after capture, not its leftover seconds.
             hydration_deadline=min(state['deadline'],time.time()+45+30*len(q['admitted']))
@@ -99,7 +116,7 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
             by_url={canonical_listing_url(c['url']):c for c in cards}
             q['outcomes']=[{'card':by_url.get(canonical_listing_url(c['url']),c),'status':'jd_saved'if usable_jd(by_url.get(canonical_listing_url(c['url']),c))else'jd_unfinished_interruption'if code==124 else'jd_retrieval_failed'}for c in q['admitted']]
             q.update(status='interrupted'if code==124 else'reviewed'if code==0 else'retrieval_failed',returncode=code,result=str(result),resume_source=str(result))
-            atomic_json(path,state)
+            save_state(directory,state)
             # A slow query cannot prevent the remaining search lanes from running.
     finally:
         from discovery.auto.linkedin_live import _cards_from_payload,cards_to_jobs
@@ -108,7 +125,7 @@ def run(terms, directory, minutes, limit, resume=False, window='7d', renew_budge
         atomic_json(directory/'score-input.json',{'jobs':jobs,'stream_state':str(path)})
         done=sum(q.get('status')in {'reviewed','retrieval_failed'}for q in state['queries'].values())
         state.update(status='finished'if done==len(terms)and all(q.get('status')=='reviewed'and not q.get('budget_deferred')for q in state['queries'].values())else'finished_with_gaps',searches_planned=len(terms),searches_processed=done,admitted=admitted,jds_saved=len(complete),completed_at_epoch=time.time())
-        atomic_json(path,state)
+        save_state(directory,state)
     return state
 
 def main():

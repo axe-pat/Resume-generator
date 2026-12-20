@@ -2,6 +2,13 @@
 
 This is the human-facing layer for interview prep, story mining, and reusable positioning notes.
 
+The [December 2026–June 2027 job-search planning brief](job_search_2026-12_to_2027-06.json)
+captures the December 10 request for Spring work, full-time recruiting, company
+relationships, events, preparation, proof of work and authorization planning.
+It records provisional direction, current asset locations, checked sources and
+open questions for the dedicated planning chat. It is not an approved final
+schedule or evidence that pending discovery/outreach changes have been built.
+
 It belongs inside ResumeGenerator because the same material feeds:
 
 - interview answers and TMAY drafts

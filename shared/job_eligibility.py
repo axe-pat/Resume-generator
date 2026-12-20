@@ -288,7 +288,8 @@ _NEW_GRAD_ELIGIBILITY_RE = re.compile(
     r"[^.\n]{0,60}2027|2027[^.\n]{0,60}"
     r"(?:associate|development\s+program|leadership\s+program|rotational\s+program|graduate\s+program)"
     r"|complet(?:e|ing)\s+(?:(?:your|their|current|an?|mba)\s+){0,4}degree\s+"
-    r"(?:by|in)\s+(?:the\s+)?(?:spring|summer|may|june)(?:\s+of)?\s+2027"
+    r"(?:by|in)\s+(?:the\s+)?(?:spring|summer|may|june)(?:\s+of)?\s+2027|"
+    r"hold\s+(?:a\s+)?bachelor['’]?s\s+degree\s+in\s+engineering\s+by\s+may\s+2027"
     r")\b",
     re.I,
 )
@@ -1059,6 +1060,12 @@ def evaluate_lane_c(
     combined_pay = f"{pay_text or ''}\n{jd_text or ''}"
     low, high = extract_hourly_rate(combined_pay)
     if low is None:
+        # Handshake distinguishes a standalone "Paid" compensation field from
+        # a numeric hourly rate. Missing the number does not make it unpaid.
+        if re.search(r"(?im)^\s*paid\s*$", combined_pay) and not re.search(
+            r"\b(?:unpaid|without\s+(?:pay|compensation)|volunteer\s+only)\b", combined_pay, re.I
+        ):
+            return True, "Lane C keep — posting explicitly states Paid; hourly rate is undisclosed", None, None
         return False, "Lane C pay review — hourly pay rate is not stated", None, None
     if low <= 0:
         return False, "Lane C reject — role does not state positive hourly compensation", low, high

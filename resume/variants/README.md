@@ -6,7 +6,7 @@ promoted through shadow validation.
 
 - `approved_gold_variants.jsonl` preserves exact variants from reviewed gold
   resumes as regression candidates.
-- `live_prompt_variants.jsonl` is the deterministic snapshot of all 152 records
+- `live_prompt_variants.jsonl` is the deterministic snapshot of all 153 records
   the current PM/NONPM prompts permit the model to select.
 - `prompt_reference_variants.jsonl` separately snapshots the 21 prohibited
   legacy/reference bullets and 5 reference-only PM summaries that remain visible

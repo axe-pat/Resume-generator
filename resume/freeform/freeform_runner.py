@@ -2119,20 +2119,38 @@ _LAYOUT_BUFFER = 200
 
 
 def parse_experience_blocks(exp_text: str) -> list:
-    blocks, current_key, current_bullets = [], None, []
+    # DOCX-only builds may use a reviewed cross-profile company mix and
+    # application-specific functional titles. Keep generation-time allocation
+    # unchanged while preserving those explicit headers at render time.
+    render_keys = ["FLAIRX AI", "GOJEK", "HEVO DATA", "INTUIT", "OPTUM"]
+    blocks, current_key, current_bullets, current_meta = [], None, [], None
     for line in exp_text.splitlines():
         stripped    = line.strip().lstrip("*").strip()
-        matched_key = next((k for k in _COMPANY_KEYS if stripped.upper().startswith(k)), None)
+        matched_key = next((k for k in render_keys if stripped.upper().startswith(k)), None)
         if matched_key:
             if current_key is not None:
-                blocks.append({"key": current_key, "bullets": current_bullets})
+                block = {"key": current_key, "bullets": current_bullets}
+                if current_meta:
+                    block["meta"] = current_meta
+                blocks.append(block)
+            parts = [part.strip() for part in stripped.split("|")]
+            current_meta = None
+            if len(parts) >= 4:
+                current_meta = {
+                    "title": parts[1],
+                    "dates": parts[2],
+                    "location": parts[3],
+                }
             current_key, current_bullets = matched_key, []
         elif current_key is not None:
             m = re.match(r'^[\u2022\u25cf\-\*]\s+(.*)', stripped)
             if m:
                 current_bullets.append(m.group(1).strip())
     if current_key is not None:
-        blocks.append({"key": current_key, "bullets": current_bullets})
+        block = {"key": current_key, "bullets": current_bullets}
+        if current_meta:
+            block["meta"] = current_meta
+        blocks.append(block)
     return blocks
 
 
@@ -3416,6 +3434,7 @@ def generate_docx(
     payload = {
         "company_blocks":         company_blocks,
         "project_rows":           project_rows,
+        "project_section_header": "PRODUCT PROJECTS" if track == "pm" else "PROJECTS & CONSULTING",
         "skills_rows":            skills_rows,
         "professional_summary":   sections.get("summary_section", ""),
         "summary_section_header": (

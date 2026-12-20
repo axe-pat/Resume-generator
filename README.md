@@ -1,6 +1,21 @@
 # ResumeGenerator v1
 
+December 18 closeout: discovery now recognizes the explicit May-2027 engineering
+degree requirement and Handshake campus jobs marked `Paid` without a numeric
+rate. The original scoring and retrieval evidence is retained alongside reviewed
+corrections; successful publication alone does not establish complete coverage.
+An `Unsure` assessment now keeps saved-input review in a gap state instead of
+letting the supervisor report a clean review completion.
+
 Local recruiting workflow for discovering jobs, reviewing fit, generating application materials and tracking outcomes. The bounded discovery entrypoint below is under live verification; existing schedules are unchanged.
+
+December 16 recovery: the bounded runner prevents Mac idle sleep while active and
+persists the saved-JD scoring handoff after every LinkedIn state checkpoint.
+After preserving a failed attempt's state, explicitly resume it with
+`--window 7d --run-id <original-id> --resume --renew-budget --minutes 90`.
+This grants a fresh bounded budget, reviews recovered descriptions first, and
+reuses completed queries. Ordinary resume preserves its original deadline.
+Idle-sleep prevention does not override lid closure, forced sleep or power loss.
 
 Start with the [current TODO and run checklist](TODO.md), reviewed December 14,
 and the [project/Git health record](docs/discovery_health_2026-12-14.json).

@@ -1,14 +1,16 @@
 {
   "as_of": "2026-12-14",
   "scope": "Project documentation, Git hygiene and offline validation before the next discovery-only weekly run.",
-  "status": "health_checks_passed_checkpoint_pending",
+  "status": "checked_and_committed_public_push_awaiting_approval",
   "todo": "../TODO.md",
   "validation": {
     "discovery_offline_tests": 189,
     "outreach_linkedin_service_tests": 39,
     "results": "all passed",
     "resume_generator_diff_check": "passed",
-    "outreach_diff_check": "passed with core.whitespace=cr-at-eol; existing CSV line endings were not rewritten"
+    "outreach_diff_check": "passed with core.whitespace=cr-at-eol; existing CSV line endings were not rewritten",
+    "staged_snapshot_tests": 189,
+    "staged_snapshot_result": "passed after fixing absent checkpoint-directory handling"
   },
   "git": {
     "remotes_fetched": [
@@ -31,13 +33,23 @@
       "docs/career_workbench/job_search_2026-12_to_2027-06.json",
       "CLAUDE.md resume-work instructions"
     ],
-    "checkpoint_commits": [],
+    "checkpoint_commits": [
+      {
+        "repo": "ResumeGenerator v1",
+        "commit": "e33a07c"
+      },
+      {
+        "repo": "Outreach",
+        "commit": "e751aea"
+      }
+    ],
     "push_verified": false,
     "object_connectivity": "Both repositories passed git fsck --connectivity-only --no-reflogs",
-    "resumegenerator_visibility": "public; private profile/planning material excluded"
+    "resumegenerator_visibility": "public; private profile/planning material excluded",
+    "push_status": "Automatic approval review rejected ResumeGenerator public push because the specific publication payload was not explicitly authorized. No push executed; user approval requested for both public repositories."
   },
   "weekly_run": {
-    "status": "not_started",
+    "status": "started_in_background",
     "posting_window_days": 7,
     "last_confirmed_collection": "2026-12-10",
     "lanes": [
@@ -48,7 +60,12 @@
     "dedupe": "Freeze known applications and prior reviewed/application artifacts plus workbook exclusions; avoid company-only suppression and do not invent application dates.",
     "provider": "Cursor only; no paid API fallback",
     "outbound_messages_or_applications": false,
-    "coverage_caveat": "Existing bounded collectors only. Wellfound is not implemented; YC/Built In LA validation and richer startup coverage remain pending. 12twenty is manual. Do not call the overall run exhaustive or error-free from exit status alone."
+    "coverage_caveat": "Existing bounded collectors only. Wellfound is not implemented; YC/Built In LA validation and richer startup coverage remain pending. 12twenty is manual. Do not call the overall run exhaustive or error-free from exit status alone.",
+    "prepared_run_id": "20261214-133433-weekly",
+    "dedupe_baseline_role_records": 84,
+    "run_id": "20261214-133433-weekly",
+    "pid": 61121,
+    "launch_artifact": "/Users/akshat/Desktop/Claude projects/ResumeGenerator v1/discovery/auto/checkpoints/20261214-133433-weekly/launch.json"
   },
   "related_scripts": {
     "discovery/scripts/finalize_run_eligibility.py": "Existing local saved-JD campus reconciliation helper reviewed during health check; its outputs still require the current two-list publication contract. It is not automatically launched by this pass."

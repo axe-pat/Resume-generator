@@ -11,7 +11,7 @@ PM_SELECTABLE_COUNTS = {
     "F-OPS": 5,
     "F-CEIPAL": 5,
     "F-SOURCING": 5,
-    "G-SUPPLY": 6,
+    "G-SUPPLY": 7,
     "G-PRICING": 5,
     "G-LATENCY": 5,
     "H-BATCHSHIFT": 5,
@@ -75,9 +75,9 @@ def test_inventory_has_current_track_and_story_counts():
         inventory.extract_prompt_inventory()
     )
 
-    assert len(selectable) == 152
+    assert len(selectable) == 153
     assert len(references) == 26
-    assert Counter(record.track for record in selectable) == {"pm": 78, "nonpm": 74}
+    assert Counter(record.track for record in selectable) == {"pm": 79, "nonpm": 74}
     assert Counter(record.track for record in references) == {"pm": 26}
 
     pm_counts = Counter(
@@ -141,7 +141,7 @@ def test_checked_in_snapshots_exactly_match_current_prompts():
 
     selectable = _records_from_jsonl(inventory.SELECTABLE_SNAPSHOT)
     references = _records_from_jsonl(inventory.REFERENCE_SNAPSHOT)
-    assert len(selectable) == 152
+    assert len(selectable) == 153
     assert len(references) == 26
     assert all(record["selectability"] == inventory.SELECTABLE for record in selectable)
     assert all(record["selectability"] != inventory.SELECTABLE for record in references)

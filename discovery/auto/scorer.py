@@ -243,7 +243,8 @@ def _lane_c_result(
     rate = (
         f"${hourly_low:g}-${hourly_high:g}/hour"
         if hourly_low is not None and hourly_high is not None and hourly_high != hourly_low
-        else f"${hourly_low:g}/hour"
+        else f"${hourly_low:g}/hour" if hourly_low is not None
+        else "Paid; hourly rate undisclosed"
     )
     return {
         "decision": "Proceed",
@@ -343,7 +344,7 @@ def score_job(job: dict, client: anthropic.Anthropic | None,
             jd_text,
             _job_text(job, "pay_text") or _job_text(job, "pay"),
         )
-        if hourly_low is None:
+        if not eligible and hourly_low is None:
             job.update(_unsure_result('Lane C pay review — compensation is not stated; confirm that the role is paid'))
             job['status'] = 'review'
             return job

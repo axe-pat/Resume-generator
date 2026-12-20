@@ -1,21 +1,55 @@
 # TODO — ResumeGenerator v1
 
-Last reviewed: 2026-12-14. This file is the current work list; older run requests
+Last reviewed: 2026-12-18. This file is the current work list; older run requests
 below are historical and must not be triggered automatically.
 
 ## Current recruiting priorities
 
+- [x] December 18 evidence closeout of the December 16 run: adjudicated 36
+  saved uncertain/retrieval-failed outcomes, including Handshake holds. Added
+  Westinghouse's North America Projects LDP and USC ITS Service Desk to the
+  tracker; four confirmed application recommendations now include Adobe and
+  DEN@Viterbi. Exact decisions: checkpoint `20261216-023719-weekly/closeout-reviewed.json`;
+  ordered output: `closeout-apply-list.md`. One FlairX employer lead still lacks
+  paid Spring dates; no additional candidate facts are needed from Akshat.
+- [x] Fix the May-2027 engineering-degree cohort miss and standalone Handshake
+  Paid compensation field; preserve unknown hourly rates. Saved review returns
+  a gap status for remaining Unsure decisions. 195 regression tests passed.
+- [ ] Automate evidence closeout for ambiguous role-family/timing decisions
+  within the run budget. December 18 used explicit evidence review; this is not
+  yet a tested unattended resolver. Original JobSpy timeouts remain source gaps.
+
+- [x] December 16 recovery repair: hold a run-scoped Mac idle-sleep assertion,
+  checkpoint scoring input after each query update, rebuild it from saved state
+  after a forced termination, and support explicit budget renewal on recovery.
+  Six descriptions from the failed attempt were recovered; 192 regression tests
+  pass. Recovery PID 13416 started at 14:29 PST with Cursor-only scoring and
+  verified idle-sleep prevention. The initial recovered review scored five fresh
+  roles with zero scoring errors and appended one Adobe MBA PM role; one saved
+  role was already in the review cache.
+- [ ] Validate the repaired recovery end to end and publish its assessed results;
+  a restarted controller is not a completed or exhaustive discovery run.
+
+- [x] Start December 16 weekly discovery as `20261216-023719-weekly`; stopped
+  at its deadline with collection timeouts and zero scored jobs; needs recovery. It used
+  a 90-minute cap, Cursor-only scoring and
+  145 prior role records plus workbook exclusions. Previous results are
+  preserved in the new run’s `prior-results-followup.json`; final review is pending.
+
 - [x] December 14 health pass: inspect both Git repositories, refresh remote
   status, save local recovery snapshots, and run relevant offline checks.
   Discovery: 189 tests passed. Outreach LinkedIn session checks: 39 passed.
-- [ ] Checkpoint and push the reviewed discovery reliability and documentation
-  changes. Keep resume/story work, private planning material and live outreach
-  tracker changes out of the discovery commit.
-- [ ] Run a discovery-only **weekly / seven-day catch-up** after health checks;
-  last confirmed collection was December 10. Use Cursor scoring with no paid
+- [x] Checkpoint reviewed discovery reliability and documentation changes locally
+  as `e33a07c`; Outreach login-check work is checkpointed as `e751aea`.
+- [ ] Push the reviewed checkpoints only after explicit public-publication
+  approval. Both GitHub repositories are public; automatic approval review blocked
+  the push. Private profile/planning and live tracker changes were excluded.
+- [x] Start the discovery-only **weekly / seven-day catch-up** after health checks;
+  run `20261214-133433-weekly` finished with gaps on December 14. Its saved
+  results and outstanding review work are retained; this is not an error-free closeout. Use Cursor scoring with no paid
   provider fallback, existing time bounds and checkpoints; no outreach or
   application submission is included.
-- [ ] Before that run, freeze an exact dedupe baseline covering the current
+- [x] Before that run, freeze an exact dedupe baseline covering the current
   workbook, confirmed applications and earlier application/review artifacts.
   Match listing identity and company + exact role, not company alone. Preserve
   confirmed application history without inventing dates. Never reissue older
@@ -50,6 +84,8 @@ below are historical and must not be triggered automatically.
 - [ ] Fix Handshake missing-pay handling: paid/stipend evidence must not become
   an unpaid rejection solely because no hourly rate was parsed. Check actual
   student eligibility and actual mandatory commitments, not metadata alone.
+  December 18: explicit standalone Paid is supported and tested. Monthly stipend
+  parsing and all broader eligibility cases still need dedicated coverage.
 - [ ] Keep 12twenty as an explicitly manual signed-in browser supplement until
   unattended access is validated; do not let login loops stall the other sources.
 - [ ] Make known-application/history exclusions durable across all collectors

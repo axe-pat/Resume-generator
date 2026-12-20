@@ -13,7 +13,7 @@ At FlairX AI, he translated enterprise recruiting workflows into product decisio
 
 His core strength lies at the intersection of technical architecture, product thinking, and strategy: translating complex backend systems, AI opportunity analyses, and data platforms into user-centric business outcomes.
 
-**Current targets:** Full-time Product Manager, Technical Product Manager, strategy/operations, rotational, and technical GTM roles that explicitly accept 2027 graduates or start after MBA graduation in mid-2027 are the primary goal. A small secondary lane covers explicitly dated Spring 2027 product/strategy internships that are compatible with school. Fall 2026 is closed and Summer 2027 internships are ineligible. F-1 visa; confirm role-specific work authorization requirements during application review.
+**Current targets:** Full-time Product Manager, Technical Product Manager, strategy/operations, rotational, and technical GTM roles that explicitly accept 2027 graduates or start after MBA graduation in mid-2027 are the primary goal. A small secondary lane covers Spring 2027 product/strategy internships compatible with school. Plausible internship titles with no term stated must receive JD review before timing is decided. Fall 2026 is closed and Summer 2027 internships are ineligible. F-1 visa; confirm role-specific work authorization requirements during application review.
 
 ### Private outreach context (do not add to public resume/profile)
 
@@ -26,7 +26,31 @@ His core strength lies at the intersection of technical architecture, product th
 
 Target priority is lane-specific. A Lane B Primary role has the same scoring priority as a Lane A Primary role; Lane B is not a fallback tier.
 
+### Income-first Handshake search
+
+Any paid, feasible campus or part-time work is relevant, including library/front-desk,
+customer-service, food-service, support, QA and administrative work. Career-fit and
+PM-role exclusions do not apply to this lane. Missing pay or dates require clarification;
+mandatory funding eligibility and commitments past the Spring window require review.
+
 ### Lane A — Spring 2027 Off-Cycle Internship
+
+**LA startups are an explicit priority (user confirmed December 10, 2026).**
+Search paid Spring/Winter, part-time and co-op opportunities at Los Angeles-area
+startups, along with roles that omit the term from the title but may support a
+Spring arrangement. Include product management/operations, BizOps, growth and
+AI implementation/automation where the actual work fits; read the JD before
+deciding dates, location, paid status and final-semester feasibility. Keep the
+existing requirement to remain physically in LA during Spring.
+
+Desired source coverage includes YC's LA jobs and company directories, Built In
+LA internships and relevant functional searches, and Wellfound LA/US-remote
+startup opportunities. This is a targeting requirement, **not a claim that all
+collectors are implemented or healthy**: the December 10 source audit found no
+active Wellfound collector, narrow Built In product-only seeds and startup title
+filters that reject even `Product Management Intern`. Company-led outreach can
+also use LA startup targets without a posted vacancy; do not count those as job
+openings or send outreach as part of a discovery-only run.
 
 #### Primary Targets (High Priority)
 - Product Manager Intern
@@ -86,6 +110,16 @@ Only roles with explicit new-grad eligibility or a mid-2027-or-later start are a
 ---
 
 ## 3. Preferred Companies & Domains
+
+### TikTok application planning — updated December 2, 2026
+
+The previous TikTok application-quota hold has expired per the user. Discover and
+rank relevant TikTok jobs normally. Prioritize Product Strategist Graduate (Global
+Monetization Product and Technology), 2027 MBA intake. Current official graduate
+postings state a two-position application maximum across the company and affiliates;
+rank three candidates for comparison and verify the account's remaining slots before
+any submission. This application limit must not block discovery. Preserve actual
+application history; the user reports no TikTok applications during the last year.
 
 ### Anchor Company Examples (calibration reference — not exhaustive)
 Top-tier: Google, Meta, Amazon, Apple, Microsoft, Netflix, TikTok / ByteDance, Uber, Airbnb, Stripe, Figma

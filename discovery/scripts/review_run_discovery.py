@@ -7,6 +7,10 @@ from discovery.scripts.run_bounded_discovery import atomic_json
 
 def collect_inputs(directory):
     inputs=[]
+    checkpoint = directory/'linkedin/stream-state.json'
+    if checkpoint.exists():
+        from discovery.scripts.run_linkedin_streamed import checkpoint_score_input
+        checkpoint_score_input(checkpoint.parent, json.loads(checkpoint.read_text()))
     stream=directory/'linkedin/score-input.json'
     if stream.exists():inputs.append(stream)
     log=directory/'jobspy.log'

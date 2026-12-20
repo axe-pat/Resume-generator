@@ -9,6 +9,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_engineering_degree_by_may_2027_establishes_eligible_cohort() -> None:
+    from shared.job_eligibility import classify_start_timing
+    title = 'North America Projects - Early Career Leadership Development Program'
+    assert classify_start_timing(title, "Hold a Bachelor's Degree in Engineering by May 2027") == 'new_grad_eligible'
+    assert classify_start_timing(title, 'Complete project delivery by May 2027') != 'new_grad_eligible'
+    assert classify_start_timing(title, "Hold a Bachelor's Degree in Engineering by May 2028") != 'new_grad_eligible'
+
+
+def test_explicit_paid_campus_work_does_not_need_a_numeric_rate() -> None:
+    from discovery.auto.scorer import score_job
+    from shared.job_eligibility import classify_discovery_job_offline, evaluate_lane_c
+    jd = 'At a glance\nPaid\nRemote\nOn campus\nPart-time 20 hrs/week\nThe ITS Service Desk is hiring for Spring 2027.'
+    row = {'company': 'USC', 'role_title': 'ITS Service Desk', 'lane': 'C', 'jd_text': jd}
+    result = score_job(dict(row), None, '', '', verbose=False)
+    assert result['decision'] == 'Proceed'
+    assert result['fit_score'] is None
+    assert classify_discovery_job_offline(row)['classification'] == 'keep'
+    assert not evaluate_lane_c('ITS Service Desk', jd.replace('Paid\n', 'Paid training only\n'))[0]
+    assert not evaluate_lane_c('ITS Service Desk', jd + '\nThis is an unpaid volunteer only position.')[0]
+
+
 def test_mba_degree_completion_sentence_establishes_2027_cohort() -> None:
     from shared.job_eligibility import classify_start_timing
     title = 'Manager Commercial Graduate Program Vaccines'

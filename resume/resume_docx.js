@@ -83,7 +83,7 @@ const COMPANY_META = {
   },
   'INTUIT': {
     display:  'Intuit',
-    desc:     '(QuickBooks Online, MSE: Monetization Services & Experiences)',
+    desc:     '(QuickBooks Online)',
     location: 'Bengaluru, India',
     dates:    'Aug 2022 \u2013 Oct 2023',
     title:    'Software Engineer 2',
@@ -138,12 +138,16 @@ function subtitleLine(text) {
 }
 
 function projectHeaderLine({ company, date }) {
+  const descriptorAt = (company || '').indexOf(' (');
+  const display = descriptorAt > 0 ? company.slice(0, descriptorAt) : (company || '');
+  const descriptor = descriptorAt > 0 ? company.slice(descriptorAt) : '';
   return new Paragraph({
     spacing: { line: LAYOUT.line },
     tabStops: [{ type: TabStopType.RIGHT, position: CONTENT_W }],
     indent:   { left: HDR_LEFT, hanging: HDR_HANG },
     children: [
-      run(company || '', { bold: true }),
+      run(display, { bold: true }),
+      run(descriptor),
       run(date ? '\t' + date : ''),
     ],
   });

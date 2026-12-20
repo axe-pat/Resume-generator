@@ -39,7 +39,8 @@ def main():
                      if path.stat().st_mtime >= started]
         if artifacts:
             reviewed = json.loads(max(artifacts,key=lambda path:path.stat().st_mtime).read_text()).get('jobs',[])
-            if any(row.get('decision') == 'Error' or row.get('_run_timeout_unscored') for row in reviewed):
+            if any(row.get('decision') in {'Error', 'Unsure'} or row.get('_run_timeout_unscored') for row in reviewed):
+                print('Review has unresolved assessments; this stage is not a clean closeout.', flush=True)
                 return 2
     return 0
 
