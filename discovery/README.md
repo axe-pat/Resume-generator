@@ -331,6 +331,23 @@ queue threshold applies. Each run writes an exact `twelvetwenty_import_*.json`
 artifact with raw cards, full details, deterministic survivors, rejects, and
 fetch failures.
 
+#### Agent-assisted check (current practice)
+
+Cloudflare blocks the automated pull, so the normal route is: Akshat opens and signs in to 12twenty,
+the agent reads that open tab, and `import_twelvetwenty_finds.py` writes the finds to the tracker. The
+script opens no browser, logs in to nothing and makes no model call.
+
+```bash
+# Finds file format is in the script docstring. Save it in the git-ignored logs folder.
+venv/bin/python discovery/scripts/import_twelvetwenty_finds.py discovery/auto/logs/twelvetwenty_finds_2026-12-21.json
+venv/bin/python discovery/scripts/import_twelvetwenty_finds.py discovery/auto/logs/twelvetwenty_finds_2026-12-21.json --apply
+```
+
+The first command is a dry run. Duplicates (same posting, or same company and exact title) are dropped.
+New rows use `source=twelvetwenty_jobs_v1` with status `review`, or `skipped` plus a reason when a shared
+eligibility rule rejects them. They are unscored, so they do not enter the apply queue on their own.
+Each applied check, including one with zero finds, writes a `twelvetwenty_import_*.json` record.
+
 ### Startup apply pipeline
 
 Current cross-source work and known gaps are maintained in the root
