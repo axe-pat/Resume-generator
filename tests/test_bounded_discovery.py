@@ -189,3 +189,11 @@ def test_jobspy_with_no_completed_query_is_failed(tmp_path):
     from discovery.scripts.run_bounded_discovery import source_metric
     _jobspy_manifest(tmp_path, ['timed_out', 'timed_out', 'timed_out'])
     assert source_metric('jobspy', {'returncode': 0}, tmp_path)['status'] == 'failed'
+
+
+def test_startup_metric_points_at_the_run_artifact(tmp_path):
+    from discovery.scripts.run_bounded_discovery import source_metric
+    assert source_metric('startup', {'returncode': 0}, tmp_path)['artifact'] == ''
+    (tmp_path / 'startup.log').write_text('  Run artifact: /a/old.json\n  Run artifact: /a b/new.json\n')
+    assert source_metric('startup', {'returncode': 0}, tmp_path)['artifact'] == '/a b/new.json'
+    assert source_metric('startup', {'returncode': 1}, tmp_path) == {'status': 'failed', 'returncode': 1}

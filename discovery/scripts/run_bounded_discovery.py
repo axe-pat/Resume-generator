@@ -154,6 +154,11 @@ def source_metric(name, row, run_directory):
         if queries and completed < len(queries):
             return {'status': 'ran' if completed else 'failed', 'returncode': code, 'gaps': True,
                     'queries_completed': completed, 'queries_incomplete': len(queries) - completed}
+    if code == 0 and name == 'startup':
+        # Outreach turns these finds into companies to review.
+        log = Path(run_directory) / 'startup.log'
+        found = re.findall(r'Run artifact: (.+\.json)', log.read_text()) if log.exists() else []
+        return {'status': 'ran', 'returncode': code, 'artifact': found[-1].strip() if found else ''}
     if code == 0:
         return {'status': 'ran', 'returncode': code}
     if name == 'linkedin' and code == 2:

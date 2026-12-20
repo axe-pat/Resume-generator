@@ -101,3 +101,38 @@ def test_failed_preview_does_not_leave_prior_success(tmp_path,monkeypatch):
     monkeypatch.setattr(combined,'main',fail)
     assert combined.entrypoint()==2
     assert json.loads((tmp_path/'combined-state.json').read_text())['status']=='preview_failed'
+
+
+def _company_commands(tmp_path, monkeypatch, news_code, metrics=True):
+    monkeypatch.setattr(combined, 'ROOT', tmp_path)
+    if metrics:
+        folder = tmp_path / 'discovery/source_validation'
+        folder.mkdir(parents=True)
+        (folder / 'run-1-source-run-metrics.json').write_text('{}')
+    calls = []
+    def execute(command, **kwargs):
+        calls.append(command)
+        assert kwargs['cwd'] == combined.OUTREACH
+        if 'capture-company-news' in command:
+            kwargs['log_path'].write_text('Artifact: artifacts/news.json\n')
+            return news_code
+        return 0
+    monkeypatch.setattr(combined, 'execute', execute)
+    return combined.refresh_companies(tmp_path, 'run-1'), calls
+
+def test_company_review_gets_this_runs_news_and_startup_finds(tmp_path, monkeypatch):
+    codes, calls = _company_commands(tmp_path, monkeypatch, 0)
+    assert codes == {'company_news_returncode': 0, 'company_review_returncode': 0}
+    review = calls[1]
+    assert review[review.index('--news-capture-artifact') + 1] == 'artifacts/news.json'
+    assert review[review.index('--source-metrics') + 1].endswith('run-1-source-run-metrics.json')
+    assert '--promote-approved' not in review
+
+def test_failed_news_capture_stays_visible_and_is_not_reused(tmp_path, monkeypatch):
+    codes, calls = _company_commands(tmp_path, monkeypatch, 1)
+    assert codes['company_news_returncode'] == 1
+    assert '--news-capture-artifact' not in calls[1]
+
+def test_no_company_input_means_no_review(tmp_path, monkeypatch):
+    codes, calls = _company_commands(tmp_path, monkeypatch, 1, metrics=False)
+    assert codes == {'company_news_returncode': 1} and len(calls) == 1

@@ -60,6 +60,23 @@ def build_preview(plan, directory, run_id, discovery_state=None,posted=None,warm
     (directory/'preview.md').write_text('\n'.join(lines)+'\n')
     return output
 
+def refresh_companies(directory, run_id):
+    """Read public company-news feeds and this run's startup finds into the review list.
+
+    No browser, LinkedIn or model call, and nothing is promoted: Akshat approves companies.
+    """
+    python=str(OUTREACH/'.venv/bin/python');codes={}
+    news_log=directory/'company-news.log'
+    codes['company_news_returncode']=execute([python,'main.py','capture-company-news','--workspace','workspace','--run-id',run_id],deadline=time.time()+90,log_path=news_log,cwd=OUTREACH)
+    command=[python,'main.py','build-company-discovery-review','--workspace','workspace','--run-id',run_id]
+    news=re.findall(r'Artifact: (.+\.json)',news_log.read_text())if news_log.exists()else[]
+    if codes['company_news_returncode']==0 and news:command+=['--news-capture-artifact',news[-1].strip()]
+    metrics=ROOT/'discovery/source_validation'/f'{run_id}-source-run-metrics.json'
+    if metrics.exists():command+=['--source-metrics',str(metrics)]
+    if '--news-capture-artifact' not in command and '--source-metrics' not in command:return codes
+    codes['company_review_returncode']=execute(command,deadline=time.time()+60,log_path=directory/'company-review.log',cwd=OUTREACH)
+    return codes
+
 def main():
     global ACTIVE_DIRECTORY
     p=argparse.ArgumentParser(description=__doc__)
@@ -84,6 +101,7 @@ def main():
         stages['discovery_returncode']=execute(command,deadline=deadline-40,log_path=directory/'discovery.log')
         source=directory/'state.json'
         if source.exists():state=json.loads(source.read_text())
+        stages.update(refresh_companies(directory,a.run_id))
     # Read-only planner: no --execute, --live-linkedin or send flags.
     result=subprocess.run([str(OUTREACH/'.venv/bin/python'),'main.py','build-track-2-daily-plan','--workspace','workspace','--max-companies','10','--max-email-research','0','--max-email-drafts','0','--current-hiring-only'],cwd=OUTREACH,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
     (directory/'outreach-plan.log').write_text(result.stdout);stages['outreach_plan_returncode']=result.returncode

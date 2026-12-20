@@ -1155,6 +1155,12 @@ the weekly window. The same run ID links stage logs and preview artifacts.
 `--warm-context <snapshot.json>` explicitly adds dated conversation evidence;
 a fresh inbox read is never implied. This command never enables message sends.
 
+With `--collect`, the run then refreshes company discovery in Outreach: it reads public company-news
+feeds, adds this run's startup finds, and rebuilds `workspace/company_discovery/company_discovery_review.csv`.
+It uses no browser and promotes nothing; companies wait there for approval. Both exit codes are in
+`combined-state.json`, so a failed feed makes the run `preview_with_gaps`. LinkedIn feed and
+profile-viewer signals still come only from `capture-linkedin-intelligence`, which needs the signed-in Mac.
+
 The existing nightly orchestrator accepts opt-in `--bounded-discovery`, preserves
 source skip flags, and receives an exact action-queue/source-metrics manifest from
 the bounded controller. Its job import now selects `spring_ft_2027`. No recurring
