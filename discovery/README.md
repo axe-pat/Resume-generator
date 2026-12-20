@@ -348,6 +348,17 @@ New rows use `source=twelvetwenty_jobs_v1` with status `review`, or `skipped` pl
 eligibility rule rejects them. They are unscored, so they do not enter the apply queue on their own.
 Each applied check, including one with zero finds, writes a `twelvetwenty_import_*.json` record.
 
+### Hold flags and seat alerts
+
+`flag_hold_postings.py` is read-only. It flags open postings to hold for a referral only when all three
+tests in the job search plan are true, and alerts on watched seats, including ones a filter skipped. A hold
+ends 5 days after the referral ask, or when the deadline is that close. Company choices live in
+`../job_search/hold_list.json`, outside this public repo; the format is in the script docstring.
+
+```bash
+venv/bin/python discovery/scripts/flag_hold_postings.py
+```
+
 ### Startup apply pipeline
 
 Current cross-source work and known gaps are maintained in the root
