@@ -37,12 +37,9 @@ discovery/jobs.xlsx
 discovery/jobs_backup*.xlsx
 discovery/~$jobs.xlsx
 
-# Generated discovery logs and bundled vendor packages
+# Generated discovery logs
 discovery/auto/logs/
 discovery/auto/checkpoints/
-discovery/auto/*.dist-info/
-discovery/auto/async_timeout/
-discovery/auto/redis/
 discovery/playwright/chrome-data/
 discovery/source_validation/*
 discovery/*.inspect.ndjson
@@ -84,9 +81,12 @@ apps/runs/**
 # Local backups
 discovery/jobs.xlsx.bak
 
-# Personal interview prep
+# Private career material: stories, resume reviews, applications, interview prep.
+# Files already tracked here stay tracked; anything new is local unless forced with `git add -f`.
 docs/interview_prep/
-docs/career_workbench/interview_prep/private/
+docs/career_workbench/
+docs/resume_generator_reviews/
+docs/HANDSHAKE_INCOME_FIRST_FOLLOWUP_*.md
 
 .cursor/
 
