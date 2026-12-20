@@ -14,6 +14,7 @@ REPORT = """# Daily report
 - [X] invite I02 | [Acme: Pat](<https://www.linkedin.com/in/pat/>)
   > Hi Pat
 - [ ] invite I03 | [Acme: Sam](<https://www.linkedin.com/in/sam/>)
+- [x] followup F01 | [Acme: Maya](<https://www.linkedin.com/messaging/thread/2-a/>)
 """
 
 
@@ -32,7 +33,7 @@ def test_dry_run_acts_only_on_ticked_rows(tmp_path):
     assert rc == 0
     (resumes, rcwd), (invites, icwd) = calls
     assert resumes[resumes.index("--id") + 1] == "7" and "--dry-run" in resumes and rcwd == ex.ROOT
-    assert invites[invites.index("--approve") + 1] == "I02" and "--execute" not in invites and icwd == ex.OUTREACH
+    assert invites[invites.index("--approve") + 1] == "I02,F01" and "--execute" not in invites and icwd == ex.OUTREACH
     assert invites[invites.index("--batch") + 1].endswith("b/2026-12-21.json")
     assert (tmp_path / "2026-12-21-execute.json").exists()
 

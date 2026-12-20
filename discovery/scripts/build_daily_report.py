@@ -31,7 +31,7 @@ from discovery.scripts.run_bounded_discovery import source_metric  # noqa: E402
 OUTREACH = ROOT.parent / "Outreach"
 REPORT_DIR = ROOT.parent / "job_search" / "daily_reports"
 BATCH_DIR = ROOT.parent / "job_search" / "outreach_batches"
-TICK = re.compile(r"^- \[[xX]\] (job|invite) (\S+)", re.MULTILINE)
+TICK = re.compile(r"^- \[[xX]\] (job|invite|followup) (\S+)", re.MULTILINE)
 PACIFIC = ZoneInfo("America/Los_Angeles")
 DEADLINES = (("Spring CPT request (self-deadline)", date(2027, 1, 22)),
              ("OPT I-20 request to OIS", date(2027, 2, 13)))
@@ -155,6 +155,18 @@ def companies(outreach: Path) -> Source:
     return Source("Company discovery", "ok", len(ready), as_of, f"{len(pending) - len(ready)} more need research", ready)
 
 
+def followup_batch(batch_dir: Path) -> Source:
+    """Tonight's drafted follow-ups and replies from the same batch. Nothing in it is sent yet."""
+    batch = read_json(newest(batch_dir, "*.json"))
+    rows, status = batch.get("followups") or [], batch.get("followup_status", "not_run")
+    as_of = date.fromisoformat(batch["date"])
+    if status in {"failed", "not_run"}:
+        return Source("Follow-up drafts", "FAILED", None, as_of,
+                      next((e for e in batch.get("errors") or [] if e.startswith("Follow-up")), f"follow-ups {status}"))
+    manual = sum(bool(row.get("manual")) for row in rows)
+    return Source("Follow-up drafts", "ok", len(rows), as_of, f"{manual} need sending by hand (no exact thread)" if manual else "", rows)
+
+
 def invite_batch(batch_dir: Path) -> Source:
     """Tonight's drafted invites (Outreach build-invite-batch). Nothing in it is sent yet."""
     batch = read_json(newest(batch_dir, "*.json"))
@@ -168,7 +180,7 @@ def invite_batch(batch_dir: Path) -> Source:
 
 def ticked(path: Path) -> dict[str, set[str]]:
     """IDs Akshat ticked in a report: {"job": {...}, "invite": {...}}."""
-    found: dict[str, set[str]] = {"job": set(), "invite": set()}
+    found: dict[str, set[str]] = {"job": set(), "invite": set(), "followup": set()}
     if path.exists():
         for kind, item in TICK.findall(path.read_text(encoding="utf-8")):
             found[kind].add(item)
@@ -203,6 +215,7 @@ def collect(root: Path, outreach: Path, today: date, batch_dir: Path | None = No
     sources["flags"] = guarded("Tracker flags", lambda: flags(root, today), today)
     sources["companies"] = guarded("Company discovery", lambda: companies(outreach), today)
     sources["outreach"] = guarded("Invite batch", lambda: invite_batch(batch_dir), today, 0)
+    sources["followups"] = guarded("Follow-up drafts", lambda: followup_batch(batch_dir), today, 0)
     sources["replies"] = guarded("LinkedIn replies", lambda: replies(outreach), today)
     return sources
 
@@ -230,14 +243,14 @@ def section(title: str, source: Source, lines: list[str]) -> list[str]:
 
 def render(sources: dict[str, Source], now: datetime, ticks: dict[str, set[str]] | None = None) -> str:
     today = now.date()
-    ticks = ticks or {"job": set(), "invite": set()}
+    ticks = ticks or {"job": set(), "invite": set(), "followup": set()}
 
     def box(kind: str, item: object) -> str:
-        return f"- [{'x' if str(item) in ticks[kind] else ' '}] {kind} {item} |"
+        return f"- [{'x' if str(item) in ticks.get(kind, set()) else ' '}] {kind} {item} |"
 
     out = [f"# Daily report, {today:%A} {today:%B} {today.day}, {today.year}", "",
            f"Built {now:%H:%M} PT from saved state. Nothing was collected or sent.",
-           "To approve, tick boxes ([x]) under Apply list and Invite batch, save, then run the execute step "
+           "To approve, tick boxes ([x]) under Apply list, Invite batch and Follow-ups, save, then run the execute step "
            "(discovery/scripts/run_recruiting_execute.py). Rebuilding this report keeps your ticks.", ""]
     for label, day in DEADLINES:
         left = (day - today).days
@@ -283,6 +296,13 @@ def render(sources: dict[str, Source], now: datetime, ticks: dict[str, set[str]]
         f"{box('invite', row['id'])} {link(row['company'] + ': ' + row['name'], row['linkedin_url'])}"
         f"{', ' + clean(row['title'], 60) if row.get('title') else ''}\n  > {clean(row['note'], 400)}"
         for row in sources["outreach"].items])
+    out += section("Follow-ups and replies to send", sources["followups"], [
+        (f"- by hand | {link(row['company'] + ': ' + row['name'], row['linkedin_url'])} (no exact thread)"
+         if row.get("manual") else
+         f"{box('followup', row['id'])} {link(row['company'] + ': ' + row['name'], row['thread_url'])}")
+        + (f"\n  Last: {clean(row['last_sender'], 40)}: {clean(row['last_message'], 200)}" if row.get("last_message") else "")
+        + f"\n  > {clean(row['message'], 600)}"
+        for row in sources["followups"].items])
     out += section("Replies needing you", sources["replies"], [
         f"- {'**High** ' if row['priority'] == 'high' else ''}{link(row['person'] + ', ' + row['company'], row['thread_url'] or row['linkedin_url'])} "
         f"({row['last_seen_at'][:10]}): {clean(row['message'])}" for row in sources["replies"].items])

@@ -43,7 +43,12 @@ def world(tmp_path, monkeypatch):
     batches = tmp_path / "outreach_batches"
     _write(batches / "2026-12-20.json", {"date": "2026-12-20", "phase_status": "prepared", "errors": ["Beta: discovery_failed"],
                                          "invites": [{"id": "I01", "company": "Acme", "name": "Pat Lee", "title": "PM",
-                                                      "linkedin_url": "https://www.linkedin.com/in/pat/", "note": "Hi Pat"}]})
+                                                      "linkedin_url": "https://www.linkedin.com/in/pat/", "note": "Hi Pat"}],
+                                         "followup_status": "drafted", "followups": [
+                                             {"id": "F01", "company": "Acme", "name": "Maya", "thread_url": "https://www.linkedin.com/messaging/thread/2-a/",
+                                              "linkedin_url": "", "last_sender": "Maya", "last_message": "Sure, happy to chat", "message": "Great, Tuesday?", "manual": False},
+                                             {"id": "F02", "company": "Beta", "name": "Sam", "thread_url": "", "linkedin_url": "https://www.linkedin.com/in/sam/",
+                                              "last_sender": "", "last_message": "", "message": "Hi Sam", "manual": True}]})
     monkeypatch.setattr(report, "BATCH_DIR", batches)
     monkeypatch.setattr(report, "flags", lambda root, today: report.Source("Tracker flags", "ok", 10, today, "", [
         {"holds": [{**job, "verdict": "hold", "reason": "ask"}], "alerts": []}, []]))
@@ -101,6 +106,27 @@ def test_tick_boxes_render_and_survive_a_rebuild(world, tmp_path):
     assert "- [ ] invite I01 | [Acme: Pat Lee]" in text and "  > Hi Pat" in text
     path = tmp_path / "report.md"
     path.write_text(text.replace("- [ ] invite I01", "- [x] invite I01").replace("- [ ] job 7", "- [X] job 7"))
-    assert report.ticked(path) == {"job": {"7"}, "invite": {"I01"}}
+    assert report.ticked(path) == {"job": {"7"}, "invite": {"I01"}, "followup": set()}
     rebuilt = report.render(sources, NOW, report.ticked(path))
     assert "- [x] invite I01" in rebuilt and "- [x] job 7" in rebuilt
+
+
+def test_followups_render_with_boxes_and_manual_rows(world, tmp_path):
+    sources = report.collect(*world, TODAY)
+    assert (sources["followups"].status, sources["followups"].count) == ("ok", 2)
+    text = report.render(sources, NOW)
+    assert "## Follow-ups and replies to send (2)" in text
+    assert "- [ ] followup F01 | [Acme: Maya]" in text and "Last: Maya: Sure, happy to chat" in text and "> Great, Tuesday?" in text
+    assert "- by hand | [Beta: Sam]" in text and "followup F02" not in text
+    path = tmp_path / "r.md"
+    path.write_text(text.replace("- [ ] followup F01", "- [x] followup F01"))
+    assert report.ticked(path)["followup"] == {"F01"}
+
+
+def test_failed_followup_drafting_shows_as_failed(world, tmp_path, monkeypatch):
+    batches = tmp_path / "fb"
+    _write(batches / "2026-12-20.json", {"date": "2026-12-20", "phase_status": "prepared", "invites": [], "errors": ["Follow-up drafts were not written: boom"],
+                                         "followup_status": "failed", "followups": []})
+    monkeypatch.setattr(report, "BATCH_DIR", batches)
+    source = report.collect(*world, TODAY)["followups"]
+    assert source.status == "FAILED" and "boom" in source.note

@@ -81,13 +81,14 @@ def refresh_companies(directory, run_id):
     return codes
 
 BATCH_DIR=ROOT.parent/'job_search'/'outreach_batches'
-DRAFT_MINUTES=20
+DRAFT_MINUTES=30
 
 def draft_invites(directory, plan_path, browser_ok, batch_dir=None):
-    """Draft tonight's invites and write the dated batch for Akshat to approve. Sends nothing.
+    """Draft tonight's invites and follow-ups and write the dated batch for Akshat to approve.
 
-    Uses Outreach run-track-2-daily-plan with --execute --live-linkedin (live reads, safe tracker
-    updates, notes drafted) and never --send-linkedin. Sending is the separate execute step.
+    Uses Outreach run-track-2-daily-plan with --execute --live-linkedin --refresh-linkedin (inbox read,
+    safe tracker updates, invite notes and reply-engine follow-ups drafted) and never --send-linkedin.
+    Sending is the separate execute step.
     """
     batch_dir=batch_dir or BATCH_DIR;python=str(OUTREACH/'.venv/bin/python');codes={}
     today=datetime.now(ZoneInfo('America/Los_Angeles')).date().isoformat()
@@ -98,7 +99,7 @@ def draft_invites(directory, plan_path, browser_ok, batch_dir=None):
         codes['invite_draft_returncode']=1
         return codes
     log=directory/'invite-draft.log'
-    command=[python,'main.py','run-track-2-daily-plan','--workspace','workspace','--daily-plan-artifact',str(plan_path),'--execute','--live-linkedin']
+    command=[python,'main.py','run-track-2-daily-plan','--workspace','workspace','--daily-plan-artifact',str(plan_path),'--execute','--live-linkedin','--refresh-linkedin']
     assert '--send-linkedin' not in command
     codes['invite_draft_returncode']=execute(command,deadline=time.time()+DRAFT_MINUTES*60,log_path=log,cwd=OUTREACH)
     runs=re.findall(r'Run artifact: (.+\.json)',log.read_text())if log.exists()else[]

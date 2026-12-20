@@ -157,7 +157,7 @@ def test_nightly_drafts_invites_but_never_sends(tmp_path, monkeypatch):
     codes, calls = _draft(tmp_path, monkeypatch)
     assert codes == {'invite_draft_returncode': 0, 'invite_batch_returncode': 0}
     draft, batch = calls
-    assert '--execute' in draft and '--live-linkedin' in draft
+    assert '--execute' in draft and '--live-linkedin' in draft and '--refresh-linkedin' in draft
     assert not any('send' in str(flag) for flag in draft)
     assert draft[draft.index('--daily-plan-artifact') + 1].endswith('plan.json')
     assert 'build-invite-batch' in batch and batch[batch.index('--run-artifact') + 1] == 'artifacts/run.json'

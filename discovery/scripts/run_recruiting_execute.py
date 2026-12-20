@@ -2,9 +2,9 @@
 """Execute step: act only on what Akshat ticked in the day's report.
 
 Reads ../job_search/daily_reports/YYYY-MM-DD.md. Ticked "job" rows get a resume
-(jobs.py generate --id ... --resume-only --budget-mode, default model). Ticked "invite"
-rows go to Outreach execute-invite-batch, which sends each one through the reviewed
-LinkedIn path within the daily caps (15 a day, 3 per company).
+(jobs.py generate --id ... --resume-only --budget-mode, default model). Ticked "invite" and
+"followup" rows go to Outreach execute-invite-batch, which sends each one through the reviewed
+LinkedIn path; invites stay within the daily caps (15 a day, 3 per company).
 
 Dry run unless --execute. Run on the Mac (signed-in Chrome on port 9222 for invites,
 Anthropic API for resumes). Writes YYYY-MM-DD-execute.json next to the report.
@@ -36,10 +36,11 @@ def commands(day: date, ticks: dict[str, set[str]], execute: bool,
         cmd = [str(PYTHON), "jobs.py", "--no-color", "generate", "--id", ",".join(sorted(ticks["job"])),
                "--resume-only", "--budget-mode"]
         out.append(("resumes", cmd + ([] if execute else ["--dry-run"]), ROOT))
-    if ticks["invite"]:
+    messages = sorted(ticks["invite"]) + sorted(ticks.get("followup", set()))
+    if messages:
         cmd = [str(OUTREACH / ".venv" / "bin" / "python"), "main.py", "execute-invite-batch",
-               "--batch", str(batch_dir / f"{day.isoformat()}.json"), "--approve", ",".join(sorted(ticks["invite"]))]
-        out.append(("invites", cmd + (["--execute"] if execute else []), OUTREACH))
+               "--batch", str(batch_dir / f"{day.isoformat()}.json"), "--approve", ",".join(messages)]
+        out.append(("linkedin", cmd + (["--execute"] if execute else []), OUTREACH))
     return out
 
 
